@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pydantic
+yt-dlp
+spotdl
+mutagen
+httpx
+pytest

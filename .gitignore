@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+server/downloads/
+
+# Node / Vite / Capacitor
+app/node_modules/
+app/dist/
+*.tsbuildinfo
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+app/ios/App/Pods/
+.DS_Store

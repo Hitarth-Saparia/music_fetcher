@@ -1,0 +1,288 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>music_fetcher — Settings</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'sky-wave': '#38BDF8',
+        'sky-wave-start': '#38BDF8',
+        'sky-wave-end': '#38BDF8',
+        'sky-tint': '#E0F2FE',
+        'youtube-badge': '#DC2626',
+        'spotify-badge': '#15803D',
+        'light-primary': '#000000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#38BDF8',
+        'light-on-primary-container': '#002B3D',
+        'light-secondary': '#456275',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E0F2FE',
+        'light-on-secondary-container': '#004C6C',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#000000',
+        'light-surface-variant': '#F1F4F8',
+        'light-on-surface-variant': '#43474B',
+        'light-outline': '#6F7880',
+        'light-outline-variant': '#DBE4EC',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#FFFFFF',
+        'dark-on-primary': '#000000',
+        'dark-primary-container': '#0B1220',
+        'dark-on-primary-container': '#38BDF8',
+        'dark-secondary': '#A8C8E0',
+        'dark-on-secondary': '#0B1220',
+        'dark-secondary-container': '#13263A',
+        'dark-on-secondary-container': '#E0F2FE',
+        'dark-surface': '#0B1220',
+        'dark-surface-navy': '#0B1220',
+        'dark-on-surface': '#FFFFFF',
+        'dark-surface-variant': '#121B2B',
+        'dark-on-surface-variant': '#B8C4D4',
+        'dark-outline': '#7A8699',
+        'dark-outline-variant': '#263244',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '48px', letterSpacing: '-2.2px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-1.6px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '28px', letterSpacing: '-1.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['13px', { lineHeight: '18px', letterSpacing: '-0.3px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased selection:bg-sky-wave-start/30">
+  <div class="relative min-h-[884px] w-full overflow-x-hidden flex flex-col bg-light-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Full-screen 3-band Gradient Wave Backdrop -->
+    <div aria-hidden="true" class="pointer-events-none fixed inset-0 overflow-hidden z-0 bg-light-surface">
+      <svg viewBox="-60 -60 510 1004" preserveAspectRatio="none" class="w-full h-full">
+        <defs>
+          <filter id="wave-blur-settings" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="34"></feGaussianBlur>
+          </filter>
+        </defs>
+        <g filter="url(#wave-blur-settings)">
+          <path d="M-80,235 C40,260 150,155 270,150 C360,146 430,110 490,90 L490,210 C420,235 340,265 240,265 C130,265 30,330 -80,315 Z" class="fill-sky-wave opacity-55"></path>
+          <path d="M-80,505 C50,535 160,405 285,395 C375,388 435,345 490,320 L490,465 C415,495 335,525 235,530 C125,535 20,605 -80,590 Z" class="fill-sky-wave opacity-80"></path>
+          <path d="M-80,785 C60,815 170,680 295,665 C385,655 440,615 490,590 L490,760 C410,795 330,830 225,835 C115,840 15,900 -80,885 Z" class="fill-sky-wave opacity-85"></path>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Contextual Top Bar -->
+    <header class="relative z-10 flex items-center justify-between px-page-margin pt-6 pb-3 max-w-md w-full mx-auto">
+      <a href="../home/Home.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to Home" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface/60 backdrop-blur-xl border border-light-surface/40 text-light-on-surface shadow-[0_8px_24px_-8px_rgba(0,0,0,0.08)] transition-colors duration-state-change ease-state-change hover:bg-light-surface/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span class="material-symbols-outlined text-[19px]" aria-hidden="true">arrow_back</span>
+      </a>
+      <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface/65">v1.4.0</span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="relative z-10 flex-1 flex flex-col px-page-margin pt-2 pb-10 gap-gutter-md max-w-md w-full mx-auto">
+
+      <!-- Page Title -->
+      <section class="pb-1">
+        <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-light-on-surface">Settings</h1>
+      </section>
+
+      <!-- Backend & Audio Defaults Card -->
+      <section aria-label="Backend and audio defaults">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface/60 backdrop-blur-xl border border-light-surface/40 p-5 shadow-[0_12px_36px_-12px_rgba(0,0,0,0.08)] flex flex-col gap-5">
+          <!-- Backend Server URL -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-2 w-full">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface/65">Backend server URL</span>
+            <div class="flex items-center gap-2 rounded-full bg-light-surface/60 border border-light-surface/40 px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-light-primary">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface/65 shrink-0" aria-hidden="true">dns</span>
+              <input type="url" value="http://localhost:8080" placeholder="https://api.musicfetcher.local" class="w-full bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface/60 focus:ring-0">
+            </div>
+          </label>
+
+          <div class="h-px w-full bg-light-primary/10"></div>
+
+          <!-- Default Quality -->
+          <div class="flex flex-col gap-2.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface/65">Default quality</span>
+            <div class="grid grid-cols-3 gap-2" role="group" aria-label="Default bitrate">
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" aria-pressed="false" class="quality-chip inline-flex items-center justify-center rounded-full bg-light-surface/60 border border-light-surface/40 py-2 px-2 font-mono text-mono-sm text-light-on-surface/70 transition-colors duration-state-change ease-state-change hover:bg-light-surface/80">
+                <span data-design-text-token="mono-sm">128 kbps</span>
+              </button>
+              <button data-component-id="chip-action" data-component-type="chip" data-component-variant="action" type="button" aria-pressed="false" class="quality-chip inline-flex items-center justify-center rounded-full bg-light-surface/60 border border-light-surface/40 py-2 px-2 font-mono text-mono-sm text-light-on-surface/70 transition-colors duration-state-change ease-state-change hover:bg-light-surface/80">
+                <span data-design-text-token="mono-sm">192 kbps</span>
+              </button>
+              <button data-component-id="chip-action-selected" data-component-type="chip" data-component-variant="action" type="button" aria-pressed="true" class="quality-chip inline-flex items-center justify-center rounded-full bg-light-primary border border-light-primary py-2 px-2 font-mono text-mono-sm text-light-on-primary transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="mono-sm">320 kbps</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="h-px w-full bg-light-primary/10"></div>
+
+          <!-- Save Location -->
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface/65">Save location</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="material-symbols-outlined text-[16px] text-light-on-surface shrink-0" aria-hidden="true">folder</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface truncate">~/Music/music_fetcher</span>
+              </div>
+            </div>
+            <button type="button" class="inline-flex items-center justify-center rounded-full bg-light-surface/60 border border-light-surface/40 px-3.5 py-1.5 font-label text-label-md text-light-on-surface hover:bg-light-surface/80 transition-colors duration-state-change ease-state-change shrink-0">
+              <span data-design-text-token="label-md">Change</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Appearance Card -->
+      <section aria-label="Appearance">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface/60 backdrop-blur-xl border border-light-surface/40 p-5 shadow-[0_12px_36px_-12px_rgba(0,0,0,0.08)] flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex flex-col gap-0.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">Theme</span>
+              <span id="theme-status" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface/65">Light mode active</span>
+            </div>
+            <div class="inline-flex items-center rounded-full bg-light-surface/60 border border-light-surface/40 p-1 gap-1" role="group" aria-label="Theme mode">
+              <button id="theme-light-btn" type="button" aria-pressed="true" class="inline-flex items-center gap-1 rounded-full bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-md transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">light_mode</span>
+                <span data-design-text-token="label-md">Light</span>
+              </button>
+              <button id="theme-dark-btn" type="button" aria-pressed="false" class="inline-flex items-center gap-1 rounded-full text-light-on-surface/65 px-3 py-1 font-label text-label-md hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">dark_mode</span>
+                <span data-design-text-token="label-md">Dark</span>
+              </button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- About Card -->
+      <section aria-label="About music_fetcher">
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="w-full rounded-xl bg-light-surface/60 backdrop-blur-xl border border-light-surface/40 p-5 shadow-[0_12px_36px_-12px_rgba(0,0,0,0.08)] flex flex-col gap-4">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">About</span>
+
+          <a href="https://github.com" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-3 py-0.5 text-light-on-surface hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+            <div class="flex items-center gap-2.5">
+              <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current shrink-0" aria-hidden="true">
+                <path d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.64 3.01 8.58 7.18 9.97.52.1.72-.23.72-.5v-1.76c-2.92.63-3.54-1.41-3.54-1.41-.48-1.21-1.17-1.53-1.17-1.53-.95-.65.07-.64.07-.64 1.05.08 1.61 1.08 1.61 1.08.94 1.6 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.26-4.78-1.17-4.78-5.19 0-1.15.41-2.08 1.08-2.82-.11-.26-.47-1.33.1-2.78 0 0 .88-.28 2.89 1.08A10.05 10.05 0 0 1 12 6.58c.89 0 1.79.12 2.63.35 2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.52.1 2.78.67.74 1.08 1.67 1.08 2.82 0 4.03-2.46 4.92-4.8 5.18.38.33.72.97.72 1.96v2.91c0 .27.19.6.72.5A10.5 10.5 0 0 0 22.5 12c0-5.8-4.7-10.5-10.5-10.5Z"></path>
+              </svg>
+              <div class="flex flex-col">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">GitHub repository</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">github.com/music_fetcher</span>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant" aria-hidden="true">north_east</span>
+          </a>
+
+          <div class="h-px w-full bg-light-outline-variant/60"></div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="material-symbols-outlined text-[20px] text-light-on-surface-variant" aria-hidden="true">balance</span>
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface">License</span>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">MIT License</span>
+          </div>
+        </article>
+      </section>
+
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      var chips = document.querySelectorAll('.quality-chip');
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          chips.forEach(function (c) {
+            c.setAttribute('aria-pressed', 'false');
+            c.className = 'quality-chip inline-flex items-center justify-center rounded-full bg-light-surface/75 border border-light-outline-variant py-2 px-2 font-mono text-mono-sm text-light-on-surface-variant transition-colors duration-state-change ease-state-change hover:bg-light-surface';
+          });
+          chip.setAttribute('aria-pressed', 'true');
+          chip.className = 'quality-chip inline-flex items-center justify-center rounded-full bg-light-primary border border-light-primary py-2 px-2 font-mono text-mono-sm text-light-on-primary transition-colors duration-state-change ease-state-change';
+        });
+      });
+
+      var lightBtn = document.getElementById('theme-light-btn');
+      var darkBtn = document.getElementById('theme-dark-btn');
+      var themeStatus = document.getElementById('theme-status');
+
+      if (lightBtn && darkBtn && themeStatus) {
+        lightBtn.addEventListener('click', function () {
+          lightBtn.setAttribute('aria-pressed', 'true');
+          darkBtn.setAttribute('aria-pressed', 'false');
+          lightBtn.className = 'inline-flex items-center gap-1 rounded-full bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-md transition-colors duration-state-change ease-state-change';
+          darkBtn.className = 'inline-flex items-center gap-1 rounded-full text-light-on-surface-variant px-3 py-1 font-label text-label-md hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+          themeStatus.textContent = 'Light mode active';
+        });
+
+        darkBtn.addEventListener('click', function () {
+          darkBtn.setAttribute('aria-pressed', 'true');
+          lightBtn.setAttribute('aria-pressed', 'false');
+          darkBtn.className = 'inline-flex items-center gap-1 rounded-full bg-light-primary text-light-on-primary px-3 py-1 font-label text-label-md transition-colors duration-state-change ease-state-change';
+          lightBtn.className = 'inline-flex items-center gap-1 rounded-full text-light-on-surface-variant px-3 py-1 font-label text-label-md hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+          themeStatus.textContent = 'Dark mode selected';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
