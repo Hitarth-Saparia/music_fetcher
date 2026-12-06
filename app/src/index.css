@@ -64,11 +64,14 @@
   --mf-cover-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.18);
   --mf-cta-shadow: 0 12px 36px -12px rgba(9, 9, 11, 0.35);
 
-  /* Fallback static gradient when WebGL unavailable or reduced-motion active (3 sky-blue bands matching Stitch) */
+  /* Fallback gradient when WebGL unavailable or reduced-motion active (3 sky-blue bands matching Stitch) */
   --mf-wave-fallback: radial-gradient(125% 32% at 62% 18%, rgba(56, 189, 248, 0.45) 0%, rgba(56, 189, 248, 0.16) 52%, transparent 78%),
     radial-gradient(135% 36% at 38% 52%, rgba(56, 189, 248, 0.70) 0%, rgba(56, 189, 248, 0.28) 54%, transparent 80%),
     radial-gradient(135% 38% at 60% 86%, rgba(56, 189, 248, 0.78) 0%, rgba(56, 189, 248, 0.30) 56%, transparent 82%),
     var(--mf-surface);
+  --mf-cloud-1: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.58) 0%, rgba(56, 189, 248, 0.18) 52%, transparent 74%);
+  --mf-cloud-2: radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.44) 0%, rgba(56, 189, 248, 0.16) 54%, transparent 76%);
+  --mf-cloud-3: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.55) 0%, rgba(56, 189, 248, 0.18) 50%, transparent 74%);
 
   /* Safe-area aware scroll padding for fixed bottom bar */
   scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
@@ -110,6 +113,9 @@
     radial-gradient(135% 36% at 38% 52%, rgba(56, 189, 248, 0.34) 0%, rgba(56, 189, 248, 0.12) 54%, transparent 80%),
     radial-gradient(135% 38% at 60% 86%, rgba(56, 189, 248, 0.38) 0%, rgba(56, 189, 248, 0.14) 56%, transparent 82%),
     var(--mf-surface);
+  --mf-cloud-1: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.28) 0%, rgba(56, 189, 248, 0.10) 52%, transparent 74%);
+  --mf-cloud-2: radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.24) 0%, rgba(56, 189, 248, 0.08) 54%, transparent 76%);
+  --mf-cloud-3: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.22) 0%, rgba(56, 189, 248, 0.08) 50%, transparent 74%);
 }
 
 @layer base {
@@ -189,6 +195,68 @@
   }
 }
 
+@keyframes mfCloudDriftOne {
+  0% {
+    transform: translate3d(-10%, -6%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(12%, 8%, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-6%, 14%, 0) scale(1.04);
+  }
+}
+
+@keyframes mfCloudDriftTwo {
+  0% {
+    transform: translate3d(10%, 6%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-14%, -8%, 0) scale(0.96);
+  }
+  100% {
+    transform: translate3d(8%, -12%, 0) scale(1.1);
+  }
+}
+
+@keyframes mfCloudDriftThree {
+  0% {
+    transform: translate3d(-8%, 8%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14%, -6%, 0) scale(1.14);
+  }
+  100% {
+    transform: translate3d(-10%, -10%, 0) scale(1.02);
+  }
+}
+
 .wave-fallback-bg {
   background: var(--mf-wave-fallback);
+}
+
+.wave-cloud-orb {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.wave-cloud-orb-1 {
+  background: var(--mf-cloud-1);
+  animation: mfCloudDriftOne 11s ease-in-out infinite alternate;
+}
+
+.wave-cloud-orb-2 {
+  background: var(--mf-cloud-2);
+  animation: mfCloudDriftTwo 14s ease-in-out infinite alternate;
+}
+
+.wave-cloud-orb-3 {
+  background: var(--mf-cloud-3);
+  animation: mfCloudDriftThree 17s ease-in-out infinite alternate;
+}
+
+.wave-clouds-paused .wave-cloud-orb {
+  animation-play-state: paused;
 }

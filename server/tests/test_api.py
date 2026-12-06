@@ -1,5 +1,9 @@
+from pathlib import Path
 from fastapi.testclient import TestClient
+from mutagen.id3 import ID3
 from app.main import app
+from app.providers.youtube import sanitize_filename
+from app.tagging import tag_mp3
 from app.validation import validate_music_url
 
 
@@ -36,3 +40,24 @@ def test_health_and_missing_job():
     client = TestClient(app)
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/jobs/nonexistent").status_code == 404
+
+
+def test_sanitize_filename_and_lyrics_tag(tmp_path: Path):
+    assert sanitize_filename("Blinding Lights: Live / Mix?") == "Blinding Lights Live Mix"
+    assert sanitize_filename("   ...", "Fallback") == "Fallback"
+
+    mp3_path = tmp_path / "Blinding Lights.mp3"
+    mp3_path.write_bytes(b"\xff\xfb\x90\x00" + b"\x00" * 128)
+    tag_mp3(
+        mp3_path,
+        title="Blinding Lights",
+        artist="The Weeknd",
+        album="After Hours",
+        embed_art=False,
+        lyrics="Yeah, I've been tryna call",
+    )
+    tags = ID3(mp3_path)
+    assert str(tags["TIT2"]) == "Blinding Lights"
+    assert str(tags["TPE1"]) == "The Weeknd"
+    assert str(tags["TALB"]) == "After Hours"
+    assert str(tags["USLT:Lyrics:eng"]) == "Yeah, I've been tryna call"

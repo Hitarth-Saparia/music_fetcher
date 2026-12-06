@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import httpx
-from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TALB, TIT2, TPE1
+from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TALB, TIT2, TPE1, USLT
 
 
 def fetch_image_bytes(url: str | None, timeout: float = 10.0) -> tuple[bytes, str] | None:
@@ -29,6 +29,7 @@ def tag_mp3(
     album: str | None = None,
     cover_url: str | None = None,
     embed_art: bool = True,
+    lyrics: str | None = None,
 ) -> None:
     """Write ID3v2.3 metadata and optional embedded cover art onto an MP3 file."""
     try:
@@ -45,6 +46,10 @@ def tag_mp3(
     if album:
         tags.delall("TALB")
         tags.add(TALB(encoding=3, text=album))
+
+    if lyrics and lyrics.strip():
+        tags.delall("USLT")
+        tags.add(USLT(encoding=3, lang="eng", desc="Lyrics", text=lyrics.strip()))
 
     if embed_art and cover_url:
         art = fetch_image_bytes(cover_url)

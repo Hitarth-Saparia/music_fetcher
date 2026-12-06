@@ -7,31 +7,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { GradientWave } from "@/components/ui/gradient-wave";
+import { CloudShader } from "@/components/ui/cloud-shader";
 import { useWaveRuntime } from "@/hooks/useMotionAndLifecycle";
+import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
-
-const LIGHT_WAVE_COLORS = [
-  "#38bdf8",
-  "#ffffff",
-  "#38bdf8",
-  "#ffffff",
-  "#38bdf8",
-  "#ffffff",
-];
-
-const DARK_WAVE_COLORS = [
-  "#0b1220",
-  "#38bdf8",
-  "#0b1220",
-  "#38bdf8",
-  "#0b1220",
-  "#38bdf8",
-];
-
-const WAVE_NOISE_FREQ: [number, number] = [0.0001, 0.0009];
-const WAVE_DEFORM = { incline: 0.5, noiseAmp: 250, noiseFlow: 5 };
-const LOW_END_DEFORM = { incline: 0.4, noiseAmp: 190, noiseFlow: 3.5 };
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -48,7 +27,7 @@ class WebGLBoundary extends Component<
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Fallback static CSS gradient takes over cleanly
+    // Fallback animated CSS gradient takes over cleanly
   }
 
   render(): ReactNode {
@@ -57,63 +36,77 @@ class WebGLBoundary extends Component<
   }
 }
 
+function DriftingCloudFallback({ paused }: { paused: boolean }) {
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden",
+        paused && "wave-clouds-paused"
+      )}
+    >
+      <div className="wave-cloud-orb wave-cloud-orb-1 -top-24 -left-16 w-[85vw] h-[52vh]" />
+      <div className="wave-cloud-orb wave-cloud-orb-2 top-[28%] -right-20 w-[90vw] h-[56vh]" />
+      <div className="wave-cloud-orb wave-cloud-orb-3 -bottom-24 left-[5%] w-[95vw] h-[54vh]" />
+    </div>
+  );
+}
+
 export function WaveBackground() {
   const theme = useAppStore((s) => s.theme);
-  const { isPlaying, reduceMotion, isLowEndDevice, webglSupported } =
-    useWaveRuntime();
+  const { isForeground, webglSupported } = useWaveRuntime();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [webglHealthy, setWebglHealthy] = useState(true);
 
-  const colors = useMemo(
-    () => (theme === "dark" ? DARK_WAVE_COLORS : LIGHT_WAVE_COLORS),
+  const cloudColors = useMemo(
+    () =>
+      theme === "dark"
+        ? {
+            cloudColor: "#4d739e",
+            skyTopColor: "#070d18",
+            skyBottomColor: "#132a47",
+          }
+        : {
+            cloudColor: "#fbf8f2",
+            skyTopColor: "#3876ba",
+            skyBottomColor: "#8cbfe8",
+          },
     [theme]
   );
 
-  const deform = useMemo(
-    () => (isLowEndDevice ? LOW_END_DEFORM : WAVE_DEFORM),
-    [isLowEndDevice]
-  );
-
-  // Verify WebGL context actually initialized & cap canvas size on low-end devices
+  // Verify WebGL context actually compiled and rendered inside CloudShader
   useEffect(() => {
-    if (!webglSupported || reduceMotion) return;
+    if (!webglSupported) return;
     const timer = window.setTimeout(() => {
       const canvas = wrapperRef.current?.querySelector("canvas");
       if (!canvas || canvas.width === 0 || canvas.height === 0) {
         setWebglHealthy(false);
         return;
       }
-      const gl = canvas.getContext("webgl");
+      const gl = canvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        premultipliedAlpha: false,
+      });
       if (!gl || gl.isContextLost()) {
         setWebglHealthy(false);
-        return;
-      }
-      if (isLowEndDevice) {
-        const maxW = 720;
-        const maxH = 1280;
-        if (canvas.width > maxW || canvas.height > maxH) {
-          const scale = Math.min(maxW / canvas.width, maxH / canvas.height);
-          canvas.width = Math.max(1, Math.floor(canvas.width * scale));
-          canvas.height = Math.max(1, Math.floor(canvas.height * scale));
-        }
       }
     }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [webglSupported, reduceMotion, isLowEndDevice, colors]);
+  }, [webglSupported]);
 
-  const staticFallback = (
+  const fallback = (
     <div
       aria-hidden="true"
       data-testid="wave-fallback"
-      className="pointer-events-none fixed inset-0 z-0 wave-fallback-bg"
-    />
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden wave-fallback-bg"
+    >
+      <DriftingCloudFallback paused={!isForeground} />
+    </div>
   );
 
-  // GradientWave only paints frames while isPlaying=true; when reduced motion is active
-  // or WebGL fails, render the static CSS gradient so the blue waves remain visible.
-  if (!webglSupported || !webglHealthy || reduceMotion) {
-    return staticFallback;
+  if (!webglSupported || !webglHealthy) {
+    return fallback;
   }
 
   return (
@@ -121,20 +114,21 @@ export function WaveBackground() {
       ref={wrapperRef}
       aria-hidden="true"
       data-testid="wave-background"
-      data-playing={String(isPlaying)}
+      data-playing={String(isForeground && webglSupported)}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden wave-fallback-bg"
     >
-      <WebGLBoundary fallback={staticFallback}>
-        <GradientWave
-          colors={colors}
-          isPlaying={isPlaying}
-          noiseFrequency={WAVE_NOISE_FREQ}
-          deform={deform}
+      <WebGLBoundary fallback={fallback}>
+        <CloudShader
+          className="h-full w-full"
+          speed={isForeground ? 3.2 : 0}
+          count={6}
+          cloudColor={cloudColors.cloudColor}
+          skyTopColor={cloudColors.skyTopColor}
+          skyBottomColor={cloudColors.skyBottomColor}
+          ignoreReducedMotion
+          onError={() => setWebglHealthy(false)}
         />
       </WebGLBoundary>
-      {theme === "dark" && (
-        <div className="pointer-events-none absolute inset-0 bg-surface/55" />
-      )}
     </div>
   );
 }

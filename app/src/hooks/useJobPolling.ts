@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { toast } from "sonner";
 import { buildFileUrl, getJobStatus } from "@/api/client";
+import { MusicFetcherNative } from "@/api/native-plugin";
 import { hapticError, hapticSuccess } from "@/lib/haptics";
 import { useAppStore } from "@/store/useAppStore";
 import type { JobStatus, LibraryTrack, QueueItem } from "@/types/music";
@@ -121,6 +122,22 @@ export function useJobPolling(): void {
         void hapticSuccess();
 
         const finalize = async () => {
+          const isCollection =
+            queueItem.contentType === "album" ||
+            queueItem.contentType === "playlist" ||
+            data.files.length > 1;
+          const collectionType: "album" | "playlist" | null = isCollection
+            ? queueItem.contentType === "album"
+              ? "album"
+              : "playlist"
+            : null;
+          const collectionTitle = isCollection
+            ? queueItem.collectionTitle || queueItem.title
+            : null;
+          const collectionThumbnail = isCollection
+            ? queueItem.collectionThumbnail ?? queueItem.thumbnail
+            : null;
+
           const tracks: LibraryTrack[] = await Promise.all(
             data.files.map(async (file, fileIdx) => {
               const resolvedUrl = buildFileUrl(backendUrl, file.download_url);
@@ -128,6 +145,19 @@ export function useJobPolling(): void {
               const localUri = isLocalFile
                 ? resolvedUrl
                 : await saveTrackToNativeStorage(resolvedUrl, file.filename);
+              if (
+                !isLocalFile &&
+                localUri &&
+                Capacitor.isNativePlatform() &&
+                Capacitor.getPlatform() === "android"
+              ) {
+                void MusicFetcherNative.exportToMusic({
+                  localUri,
+                  title: file.title || queueItem.title,
+                  artist: file.artist || queueItem.artist,
+                  duration: file.duration || 0,
+                }).catch(() => undefined);
+              }
               const audioUrl = isLocalFile
                 ? Capacitor.convertFileSrc(resolvedUrl)
                 : resolvedUrl;
@@ -145,6 +175,10 @@ export function useJobPolling(): void {
                 source: queueItem.source,
                 quality: queueItem.quality,
                 addedAt: Date.now(),
+                lyrics: file.lyrics ?? null,
+                collectionTitle,
+                collectionType,
+                collectionThumbnail,
               };
             })
           );

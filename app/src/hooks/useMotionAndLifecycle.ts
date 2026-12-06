@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 
 export interface WaveRuntimeState {
   isPlaying: boolean;
+  isForeground: boolean;
   reduceMotion: boolean;
   isLowEndDevice: boolean;
   webglSupported: boolean;
@@ -77,6 +78,7 @@ export function useWaveRuntime(): WaveRuntimeState {
 
   return {
     isPlaying: isForeground && !reduceMotion && webglSupported,
+    isForeground,
     reduceMotion,
     isLowEndDevice,
     webglSupported,

@@ -13,6 +13,7 @@ class TrackItem(BaseModel):
     duration: int = Field(default=0, ge=0, description="Duration in seconds")
     thumbnail: str | None = None
     url: str | None = None
+    album: str | None = None
 
 
 class ResolveRequest(BaseModel):
@@ -46,6 +47,8 @@ class OutputFile(BaseModel):
     size_bytes: int = 0
     thumbnail: str | None = None
     download_url: str
+    lyrics: str | None = None
+    lyrics_filename: str | None = None
 
 
 JobStatus = Literal[

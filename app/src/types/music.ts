@@ -10,6 +10,7 @@ export interface TrackItem {
   duration: number;
   thumbnail: string | null;
   url?: string | null;
+  album?: string | null;
 }
 
 export interface ResolveResponse {
@@ -42,6 +43,8 @@ export interface OutputFile {
   size_bytes?: number;
   thumbnail: string | null;
   download_url: string;
+  lyrics?: string | null;
+  lyrics_filename?: string | null;
 }
 
 export interface JobStatusResponse {
@@ -65,6 +68,9 @@ export interface QueueItem {
   quality: AudioQuality;
   embedArt: boolean;
   itemIds?: string[];
+  contentType?: LinkContentType;
+  collectionTitle?: string | null;
+  collectionThumbnail?: string | null;
   status: JobStatus;
   progress: number;
   error?: string | null;
@@ -85,4 +91,8 @@ export interface LibraryTrack {
   source: LinkSource;
   quality: AudioQuality;
   addedAt: number;
+  lyrics?: string | null;
+  collectionTitle?: string | null;
+  collectionType?: "album" | "playlist" | null;
+  collectionThumbnail?: string | null;
 }

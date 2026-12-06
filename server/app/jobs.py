@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import uuid
 from pathlib import Path
@@ -9,8 +10,8 @@ from urllib.parse import quote
 from mutagen.mp3 import MP3
 
 from app.config import DOWNLOADS_DIR
-from app.models import JobStatus, JobStatusResponse, OutputFile
-from app.providers.spotify import download_spotify
+from app.models import JobStatus, JobStatusResponse, OutputFile, TrackItem
+from app.providers.spotify import download_spotify, fetch_spotify_lyrics
 from app.providers.youtube import download_youtube
 from app.tagging import tag_mp3
 from app.validation import validate_music_url
@@ -113,29 +114,47 @@ class JobManager:
                 raise RuntimeError("No audio files were produced for this URL.")
 
             self.update_job(job_id, status="tagging", progress=92)
-            output_files: list[OutputFile] = []
 
-            for mp3_path, item in downloaded:
+            def _tag_one(pair: tuple[Path, TrackItem]) -> OutputFile:
+                mp3_path, item = pair
+                duration = _extract_mp3_duration(mp3_path) or item.duration
+                plain_lyrics: str | None = None
+                synced_lyrics: str | None = None
+                lrc_filename: str | None = None
+                if source == "spotify":
+                    plain_lyrics, synced_lyrics = fetch_spotify_lyrics(
+                        item.title, item.artist, duration
+                    )
+                readable_lyrics = plain_lyrics or synced_lyrics
                 tag_mp3(
                     mp3_path,
                     title=item.title,
                     artist=item.artist,
+                    album=item.album,
                     cover_url=item.thumbnail,
                     embed_art=embed_art,
+                    lyrics=readable_lyrics,
                 )
-                duration = _extract_mp3_duration(mp3_path) or item.duration
+                lrc_content = synced_lyrics or plain_lyrics
+                if lrc_content:
+                    lrc_path = mp3_path.with_suffix(".lrc")
+                    lrc_path.write_text(lrc_content, encoding="utf-8")
+                    lrc_filename = lrc_path.name
                 size_bytes = mp3_path.stat().st_size if mp3_path.is_file() else 0
-                output_files.append(
-                    OutputFile(
-                        filename=mp3_path.name,
-                        title=item.title,
-                        artist=item.artist,
-                        duration=duration,
-                        size_bytes=size_bytes,
-                        thumbnail=item.thumbnail,
-                        download_url=f"/files/{job_id}/{quote(mp3_path.name)}",
-                    )
+                return OutputFile(
+                    filename=mp3_path.name,
+                    title=item.title,
+                    artist=item.artist,
+                    duration=duration,
+                    size_bytes=size_bytes,
+                    thumbnail=item.thumbnail,
+                    download_url=f"/files/{job_id}/{quote(mp3_path.name)}",
+                    lyrics=readable_lyrics,
+                    lyrics_filename=lrc_filename,
                 )
+
+            with ThreadPoolExecutor(max_workers=min(4, max(1, len(downloaded)))) as pool:
+                output_files = list(pool.map(_tag_one, downloaded))
 
             self.update_job(job_id, status="done", progress=100, files=output_files)
         except Exception as exc:

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+import re
+import shutil
+import threading
 from pathlib import Path
 from typing import Any, Callable
 from yt_dlp import YoutubeDL
@@ -7,6 +11,26 @@ from yt_dlp import YoutubeDL
 from app.models import TrackItem
 
 ProgressCallback = Callable[[str, int], None]
+
+
+def sanitize_filename(raw: str | None, fallback: str = "Audio Track") -> str:
+    """Return a clean human-readable song filename without filesystem-unsafe characters."""
+    source = (raw or "").strip() or fallback
+    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", source)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" .")
+    if not cleaned:
+        cleaned = fallback
+    return cleaned[:100].strip() or fallback
+
+
+def resolve_unique_path(directory: Path, base_name: str, ext: str) -> Path:
+    """Return a non-colliding file path `<base_name><ext>` inside `directory`."""
+    candidate = directory / f"{base_name}{ext}"
+    counter = 2
+    while candidate.exists():
+        candidate = directory / f"{base_name} ({counter}){ext}"
+        counter += 1
+    return candidate
 
 
 def _pick_thumbnail(entry: dict[str, Any]) -> str | None:
@@ -51,6 +75,8 @@ def resolve_youtube(url: str) -> tuple[str | None, str | None, list[TrackItem]]:
         "no_warnings": True,
         "extract_flat": "in_playlist",
         "noplaylist": False,
+        "playlistend": 100,
+        "socket_timeout": 15,
         "ignoreerrors": True,
     }
     with YoutubeDL(opts) as ydl:
@@ -64,8 +90,12 @@ def resolve_youtube(url: str) -> tuple[str | None, str | None, list[TrackItem]]:
         items = [
             _entry_to_track(entry, url)
             for entry in entries
-            if isinstance(entry, dict) and entry.get("title") != "[Deleted video]"
+            if isinstance(entry, dict)
+            and entry.get("title")
+            not in {"[Deleted video]", "[Private video]", "[Unavailable video]"}
         ]
+        if not items:
+            raise ValueError("No downloadable tracks found in this playlist.")
         collection_title = info.get("title")
         collection_thumb = _pick_thumbnail(info) or (items[0].thumbnail if items else None)
         return collection_title, collection_thumb, items
@@ -96,13 +126,17 @@ def build_yt_opts(
 
     opts: dict[str, Any] = {
         "format": "bestaudio/best",
-        "outtmpl": str(output_dir / "%(id)s-%(title).80s.%(ext)s"),
+        "outtmpl": str(output_dir / "track.%(ext)s"),
         "noplaylist": False,
         "ignoreerrors": True,
         "writethumbnail": embed_art,
+        "concurrent_fragment_downloads": 8,
+        "buffersize": 65536,
+        "socket_timeout": 15,
+        "retries": 3,
+        "fragment_retries": 3,
         "quiet": True,
         "no_warnings": True,
-        "restrictfilenames": True,
         "postprocessors": postprocessors,
     }
     if progress_hook:
@@ -135,54 +169,71 @@ def download_youtube(
 
     total_targets = max(1, len(targets))
     completed_count = 0
+    progress_lock = threading.Lock()
+    file_lock = threading.Lock()
+    ordered_results: list[tuple[Path, TrackItem] | None] = [None] * total_targets
 
-    def _progress_hook(d: dict[str, Any]) -> None:
-        if not on_progress:
-            return
-        status = d.get("status")
-        if status == "downloading":
-            downloaded = d.get("downloaded_bytes") or 0
-            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
-            frag_idx = d.get("fragment_index") or 0
-            frag_cnt = d.get("fragment_count") or 0
-            if total > 0:
-                item_pct = downloaded / total
-            elif frag_cnt > 0:
-                item_pct = frag_idx / frag_cnt
-            else:
-                item_pct = 0.35
-            overall = int(((completed_count + item_pct * 0.7) / total_targets) * 75) + 10
-            on_progress("downloading", min(82, max(10, overall)))
-        elif status == "finished":
-            on_progress("converting", min(88, 70 + int((completed_count + 1) / total_targets * 18)))
+    def _download_one(idx: int, item: TrackItem) -> None:
+        nonlocal completed_count
+        stage_dir = output_dir / f".stage_{idx}"
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        stage_dir.mkdir(parents=True, exist_ok=True)
 
-    def _pp_hook(d: dict[str, Any]) -> None:
-        if on_progress and d.get("status") == "started":
-            on_progress("converting", 85)
+        def _progress_hook(d: dict[str, Any]) -> None:
+            if not on_progress:
+                return
+            status = d.get("status")
+            if status == "downloading":
+                downloaded = d.get("downloaded_bytes") or 0
+                total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                frag_idx = d.get("fragment_index") or 0
+                frag_cnt = d.get("fragment_count") or 0
+                if total > 0:
+                    item_pct = downloaded / total
+                elif frag_cnt > 0:
+                    item_pct = frag_idx / frag_cnt
+                else:
+                    item_pct = 0.35
+                with progress_lock:
+                    overall = int(((completed_count + item_pct * 0.7) / total_targets) * 75) + 10
+                    on_progress("downloading", min(82, max(10, overall)))
+            elif status == "finished":
+                with progress_lock:
+                    on_progress("converting", min(88, 70 + int((completed_count + 1) / total_targets * 18)))
 
-    opts = build_yt_opts(
-        output_dir,
-        quality=quality,
-        embed_art=embed_art,
-        progress_hook=_progress_hook,
-        postprocessor_hook=_pp_hook,
-    )
+        def _pp_hook(d: dict[str, Any]) -> None:
+            if on_progress and d.get("status") == "started":
+                on_progress("converting", 85)
 
-    results: list[tuple[Path, TrackItem]] = []
-    with YoutubeDL(opts) as ydl:
-        for item in targets:
+        try:
+            opts = build_yt_opts(
+                stage_dir,
+                quality=quality,
+                embed_art=embed_art,
+                progress_hook=_progress_hook,
+                postprocessor_hook=_pp_hook,
+            )
             target_url = item.url or f"https://www.youtube.com/watch?v={item.id}"
-            before = set(output_dir.glob("*.mp3"))
-            ydl.download([target_url])
-            after = set(output_dir.glob("*.mp3"))
-            created = sorted(after - before, key=lambda p: p.stat().st_mtime)
-            for mp3_file in created:
-                results.append((mp3_file, item))
-            completed_count += 1
+            with YoutubeDL(opts) as ydl:
+                ydl.download([target_url])
+            created = sorted(stage_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+            base_name = sanitize_filename(item.title, f"Track {idx + 1}")
+            if created:
+                with file_lock:
+                    final_path = resolve_unique_path(output_dir, base_name, ".mp3")
+                    shutil.move(str(created[0]), str(final_path))
+                ordered_results[idx] = (final_path, item)
+        except Exception:
+            if total_targets == 1:
+                raise
+        finally:
+            shutil.rmtree(stage_dir, ignore_errors=True)
+            with progress_lock:
+                completed_count += 1
 
-    # Remove leftover thumbnail files created by yt-dlp
-    for leftover in output_dir.glob("*"):
-        if leftover.suffix.lower() in {".webp", ".jpg", ".jpeg", ".png", ".part"}:
-            leftover.unlink(missing_ok=True)
+    with ThreadPoolExecutor(max_workers=min(4, total_targets)) as pool:
+        futures = [pool.submit(_download_one, idx, item) for idx, item in enumerate(targets)]
+        for fut in futures:
+            fut.result()
 
-    return results
+    return [pair for pair in ordered_results if pair is not None]

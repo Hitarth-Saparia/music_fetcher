@@ -1,9 +1,20 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Filesystem } from "@capacitor/filesystem";
 import { Share as CapShare } from "@capacitor/share";
 import { Capacitor } from "@capacitor/core";
-import { Disc3, Pause, Play, Share } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Copy,
+  Disc3,
+  FileText,
+  FolderOpen,
+  Pause,
+  Play,
+  Share,
+  X,
+} from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
@@ -13,12 +24,183 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import type { LibraryTrack } from "@/types/music";
 
+export interface CollectionHistoryEntry {
+  kind: "collection";
+  jobId: string;
+  title: string;
+  collectionType: "album" | "playlist";
+  thumbnail: string | null;
+  tracks: LibraryTrack[];
+  totalDuration: number;
+  totalSizeBytes: number;
+  addedAt: number;
+}
+
+export interface TrackHistoryEntry {
+  kind: "track";
+  track: LibraryTrack;
+  addedAt: number;
+}
+
+export type HistoryEntry = CollectionHistoryEntry | TrackHistoryEntry;
+
+export function buildDownloadHistoryEntries(
+  library: LibraryTrack[]
+): HistoryEntry[] {
+  const collectionMap = new Map<string, LibraryTrack[]>();
+  const singleEntries: TrackHistoryEntry[] = [];
+
+  for (const track of library) {
+    if (
+      track.collectionType === "album" ||
+      track.collectionType === "playlist"
+    ) {
+      const existing = collectionMap.get(track.jobId);
+      if (existing) {
+        existing.push(track);
+      } else {
+        collectionMap.set(track.jobId, [track]);
+      }
+    } else {
+      singleEntries.push({
+        kind: "track",
+        track,
+        addedAt: track.addedAt,
+      });
+    }
+  }
+
+  const collectionEntries: CollectionHistoryEntry[] = [];
+  for (const [jobId, tracks] of collectionMap.entries()) {
+    const first = tracks[0];
+    const totalDuration = tracks.reduce(
+      (sum, item) => sum + (item.duration || 0),
+      0
+    );
+    const totalSizeBytes = tracks.reduce(
+      (sum, item) => sum + (item.sizeBytes || 0),
+      0
+    );
+    const addedAt = tracks.reduce(
+      (latest, item) => Math.max(latest, item.addedAt),
+      0
+    );
+    collectionEntries.push({
+      kind: "collection",
+      jobId,
+      title: first.collectionTitle || first.title,
+      collectionType: first.collectionType === "album" ? "album" : "playlist",
+      thumbnail: first.collectionThumbnail ?? first.thumbnail ?? null,
+      tracks,
+      totalDuration,
+      totalSizeBytes,
+      addedAt,
+    });
+  }
+
+  return [...collectionEntries, ...singleEntries].sort(
+    (a, b) => b.addedAt - a.addedAt
+  );
+}
+
+interface TrackRowProps {
+  track: LibraryTrack;
+  isTrackPlaying: boolean;
+  onPlay: (track: LibraryTrack) => void;
+  onShare: (track: LibraryTrack) => void;
+  onOpenLyrics: (track: LibraryTrack) => void;
+}
+
+function TrackRow({
+  track,
+  isTrackPlaying,
+  onPlay,
+  onShare,
+  onOpenLyrics,
+}: TrackRowProps) {
+  const sizeLabel = formatFileSize(track.sizeBytes);
+  const subtitle = sizeLabel ? `${track.artist} · ${sizeLabel}` : track.artist;
+
+  return (
+    <div className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-state-change ease-state-change">
+      {track.thumbnail ? (
+        <img
+          src={track.thumbnail}
+          alt={`${track.title} cover`}
+          className="w-12 h-12 rounded-sm object-cover shrink-0"
+        />
+      ) : (
+        <div className="w-12 h-12 rounded-sm bg-surface-variant flex items-center justify-center shrink-0">
+          <Disc3 className="h-5 w-5 text-surface-on-variant" aria-hidden="true" />
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <h2 className="font-label text-label-lg text-surface-foreground truncate">
+          {track.title}
+        </h2>
+        <p className="font-body text-body-sm text-surface-on-variant truncate">
+          {subtitle}
+        </p>
+      </div>
+
+      <span className="font-mono text-mono-sm text-surface-on-variant tabular-nums shrink-0">
+        {formatDuration(track.duration)}
+      </span>
+
+      {track.lyrics && (
+        <button
+          type="button"
+          onClick={() => onOpenLyrics(track)}
+          aria-label={`View lyrics for ${track.title}`}
+          title="Lyrics"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-full glass-pill text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
+        >
+          <FileText className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onPlay(track)}
+        aria-label={isTrackPlaying ? `Pause ${track.title}` : `Play ${track.title}`}
+        className={cn(
+          "inline-flex items-center justify-center w-8 h-8 rounded-full transition-transform duration-state-change ease-state-change active:scale-95 shrink-0",
+          isTrackPlaying
+            ? "bg-primary text-primary-foreground"
+            : "glass-pill text-surface-foreground hover:bg-surface dark:hover:bg-surface-foreground/20"
+        )}
+      >
+        {isTrackPlaying ? (
+          <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
+        ) : (
+          <Play className="h-4 w-4 fill-current ml-0.5" aria-hidden="true" />
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onShare(track)}
+        aria-label={`Share ${track.title}`}
+        className="inline-flex items-center justify-center w-8 h-8 rounded-full text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
+      >
+        <Share className="h-[18px] w-[18px]" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export function LibraryPage() {
   const library = useAppStore((s) => s.library);
   const player = useAppStore((s) => s.player);
   const playTrack = useAppStore((s) => s.playTrack);
   const togglePlayPause = useAppStore((s) => s.togglePlayPause);
   const updateLibraryTrack = useAppStore((s) => s.updateLibraryTrack);
+
+  const [selectedCollectionJobId, setSelectedCollectionJobId] = useState<
+    string | null
+  >(null);
+  const [lyricsTrack, setLyricsTrack] = useState<LibraryTrack | null>(null);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -44,6 +226,23 @@ export function LibraryPage() {
       cancelled = true;
     };
   }, [library, updateLibraryTrack]);
+
+  const historyEntries = useMemo(
+    () => buildDownloadHistoryEntries(library),
+    [library]
+  );
+
+  const selectedCollection = useMemo(
+    () =>
+      selectedCollectionJobId
+        ? historyEntries.find(
+            (entry): entry is CollectionHistoryEntry =>
+              entry.kind === "collection" &&
+              entry.jobId === selectedCollectionJobId
+          ) ?? null
+        : null,
+    [historyEntries, selectedCollectionJobId]
+  );
 
   const activeTrack =
     library.find((t) => t.id === player.currentTrackId) ?? library[0] ?? null;
@@ -100,6 +299,24 @@ export function LibraryPage() {
       toast.info(track.filename);
     } catch {
       // User dismissed native share sheet
+    }
+  };
+
+  const handleOpenLyrics = (track: LibraryTrack) => {
+    void hapticLight();
+    setLyricsTrack(track);
+  };
+
+  const handleCopyLyrics = async () => {
+    if (!lyricsTrack?.lyrics) return;
+    void hapticLight();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(lyricsTrack.lyrics);
+        toast.success("Copied lyrics to clipboard");
+      }
+    } catch {
+      toast.error("Could not copy lyrics");
     }
   };
 
@@ -171,116 +388,247 @@ export function LibraryPage() {
         transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
         className="flex-1 flex flex-col px-page-margin pt-4 pb-8 gap-gutter-md max-w-md w-full mx-auto"
       >
-        {/* Page Title */}
-        <section className="flex items-baseline justify-between gap-2 pb-1">
-          <h1 className="font-display text-display-lg-mobile text-surface-foreground">
-            Library
-          </h1>
-          <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
-            {library.length} {library.length === 1 ? "MP3" : "MP3s"}
-          </span>
-        </section>
+        {selectedCollection ? (
+          <>
+            <section className="flex items-center justify-between gap-2 pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void hapticLight();
+                  setSelectedCollectionJobId(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full glass-pill px-3.5 py-2 font-label text-label-md text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Download history</span>
+              </button>
+              <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
+                {selectedCollection.tracks.length}{" "}
+                {selectedCollection.tracks.length === 1 ? "song" : "songs"}
+              </span>
+            </section>
 
-        {library.length === 0 ? (
-          <div className="rounded-xl glass-surface p-6 flex flex-col items-center text-center gap-3 mt-4">
-            <Disc3 className="h-8 w-8 text-surface-on-variant" aria-hidden="true" />
-            <h2 className="font-title text-title-md text-surface-foreground">
-              No downloaded songs yet
-            </h2>
-            <p className="font-body text-body-sm text-surface-on-variant">
-              Completed MP3s with cover art will appear here for playback and sharing.
-            </p>
-            <Link
-              to="/"
-              className="mt-1 inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground px-5 py-2.5 font-label text-label-lg"
-            >
-              Fetch a track
-            </Link>
-          </div>
+            {/* Collection Header Card */}
+            <section className="rounded-xl glass-surface p-4 flex items-center gap-4">
+              {selectedCollection.thumbnail ? (
+                <img
+                  src={selectedCollection.thumbnail}
+                  alt={selectedCollection.title}
+                  className="w-20 h-20 rounded-md object-cover shadow-cover-art shrink-0"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-md bg-surface-variant flex items-center justify-center shrink-0">
+                  <FolderOpen className="h-7 w-7 text-surface-on-variant" aria-hidden="true" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0 flex flex-col gap-1">
+                <span className="inline-flex w-fit items-center rounded-full glass-pill px-2.5 py-0.5 font-label text-label-sm uppercase tracking-wider text-surface-on-variant">
+                  {selectedCollection.collectionType}
+                </span>
+                <h1 className="font-headline text-headline-md text-surface-foreground truncate">
+                  {selectedCollection.title}
+                </h1>
+                <p className="font-body text-body-sm text-surface-on-variant tabular-nums">
+                  {[
+                    `${selectedCollection.tracks.length} ${
+                      selectedCollection.tracks.length === 1 ? "song" : "songs"
+                    }`,
+                    formatFileSize(selectedCollection.totalSizeBytes),
+                    selectedCollection.totalDuration > 0
+                      ? formatDuration(selectedCollection.totalDuration)
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </section>
+
+            {/* Downloaded Songs inside Collection */}
+            <section aria-label={`${selectedCollection.title} songs`}>
+              <article className="w-full rounded-xl glass-surface overflow-hidden divide-y divide-[var(--mf-divider)]">
+                {selectedCollection.tracks.map((track) => {
+                  const isTrackPlaying =
+                    player.currentTrackId === track.id && player.isPlaying;
+                  return (
+                    <TrackRow
+                      key={track.id}
+                      track={track}
+                      isTrackPlaying={isTrackPlaying}
+                      onPlay={handlePlayRow}
+                      onShare={(t) => void handleShare(t)}
+                      onOpenLyrics={handleOpenLyrics}
+                    />
+                  );
+                })}
+              </article>
+            </section>
+          </>
         ) : (
-          <section aria-label="Downloaded tracks">
-            <article className="w-full rounded-xl glass-surface p-2 flex flex-col divide-y divide-[var(--mf-divider)]">
-              {library.map((track) => {
-                const isCurrent = player.currentTrackId === track.id;
-                const isTrackPlaying = isCurrent && player.isPlaying;
+          <>
+            {/* Page Title */}
+            <section className="flex items-baseline justify-between gap-2 pb-1">
+              <div>
+                <h1 className="font-display text-display-lg-mobile text-surface-foreground">
+                  Download History
+                </h1>
+                <p className="font-body text-body-sm text-surface-foreground/65 dark:text-surface-on-variant">
+                  Saved tracks, albums &amp; playlists
+                </p>
+              </div>
+              <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
+                {library.length} {library.length === 1 ? "song" : "songs"}
+              </span>
+            </section>
 
-                return (
-                  <div
-                    key={track.id}
-                    className={cn(
-                      "flex items-center gap-3 p-2.5 rounded-md transition-colors duration-state-change ease-state-change",
-                      isCurrent
-                        ? "bg-surface/50 dark:bg-surface-foreground/10"
-                        : "hover:bg-surface/40 dark:hover:bg-surface-foreground/5"
-                    )}
-                  >
-                    {track.thumbnail ? (
-                      <img
-                        src={track.thumbnail}
-                        alt={`${track.title} cover`}
-                        className="w-12 h-12 rounded-sm object-cover shrink-0"
+            {historyEntries.length === 0 ? (
+              <div className="rounded-xl glass-surface p-6 flex flex-col items-center text-center gap-3 mt-4">
+                <Disc3 className="h-8 w-8 text-surface-on-variant" aria-hidden="true" />
+                <h2 className="font-title text-title-md text-surface-foreground">
+                  No downloads yet
+                </h2>
+                <p className="font-body text-body-sm text-surface-on-variant">
+                  Completed tracks, albums, and playlists appear here for
+                  playback and sharing.
+                </p>
+                <Link
+                  to="/"
+                  className="mt-1 inline-flex items-center justify-center rounded-full bg-primary text-primary-foreground px-5 py-2.5 font-label text-label-lg"
+                >
+                  Fetch a track
+                </Link>
+              </div>
+            ) : (
+              <section aria-label="Download history list">
+                <article className="w-full rounded-xl glass-surface overflow-hidden divide-y divide-[var(--mf-divider)]">
+                  {historyEntries.map((entry) => {
+                    if (entry.kind === "collection") {
+                      const metaParts = [
+                        entry.collectionType === "album" ? "Album" : "Playlist",
+                        `${entry.tracks.length} ${
+                          entry.tracks.length === 1 ? "song" : "songs"
+                        }`,
+                        formatFileSize(entry.totalSizeBytes),
+                      ].filter(Boolean);
+
+                      return (
+                        <button
+                          key={`collection-${entry.jobId}`}
+                          type="button"
+                          onClick={() => {
+                            void hapticLight();
+                            setSelectedCollectionJobId(entry.jobId);
+                          }}
+                          className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-surface/40 dark:hover:bg-surface-foreground/10 transition-colors duration-state-change ease-state-change"
+                        >
+                          {entry.thumbnail ? (
+                            <img
+                              src={entry.thumbnail}
+                              alt={`${entry.title} cover`}
+                              className="w-12 h-12 rounded-sm object-cover shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-sm bg-surface-variant flex items-center justify-center shrink-0">
+                              <FolderOpen
+                                className="h-5 w-5 text-surface-on-variant"
+                                aria-hidden="true"
+                              />
+                            </div>
+                          )}
+
+                          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                            <h2 className="font-label text-label-lg text-surface-foreground truncate">
+                              {entry.title}
+                            </h2>
+                            <p className="font-body text-body-sm text-surface-on-variant truncate tabular-nums">
+                              {metaParts.join(" · ")}
+                            </p>
+                          </div>
+
+                          {entry.totalDuration > 0 && (
+                            <span className="font-mono text-mono-sm text-surface-on-variant tabular-nums shrink-0">
+                              {formatDuration(entry.totalDuration)}
+                            </span>
+                          )}
+
+                          <ChevronRight
+                            className="h-5 w-5 text-surface-on-variant shrink-0"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      );
+                    }
+
+                    const track = entry.track;
+                    const isTrackPlaying =
+                      player.currentTrackId === track.id && player.isPlaying;
+                    return (
+                      <TrackRow
+                        key={track.id}
+                        track={track}
+                        isTrackPlaying={isTrackPlaying}
+                        onPlay={handlePlayRow}
+                        onShare={(t) => void handleShare(t)}
+                        onOpenLyrics={handleOpenLyrics}
                       />
-                    ) : (
-                      <div className="w-12 h-12 rounded-sm bg-surface-variant flex items-center justify-center shrink-0">
-                        <Disc3 className="h-5 w-5 text-surface-on-variant" aria-hidden="true" />
-                      </div>
-                    )}
-
-                    <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                      <h2 className="font-label text-label-lg text-surface-foreground truncate">
-                        {track.title}
-                      </h2>
-                      <p className="font-body text-body-sm text-surface-on-variant truncate">
-                        {(() => {
-                          const sizeLabel = formatFileSize(track.sizeBytes);
-                          return sizeLabel
-                            ? `${track.artist} · ${sizeLabel}`
-                            : track.artist;
-                        })()}
-                      </p>
-                    </div>
-
-                    <span className="font-mono text-mono-sm text-surface-on-variant tabular-nums shrink-0">
-                      {formatDuration(track.duration)}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handlePlayRow(track)}
-                      aria-label={
-                        isTrackPlaying
-                          ? `Pause ${track.title}`
-                          : `Play ${track.title}`
-                      }
-                      className={cn(
-                        "inline-flex items-center justify-center w-8 h-8 rounded-full transition-transform duration-state-change ease-state-change active:scale-95 shrink-0",
-                        isTrackPlaying
-                          ? "bg-primary text-primary-foreground"
-                          : "glass-pill text-surface-foreground hover:bg-surface dark:hover:bg-surface-foreground/20"
-                      )}
-                    >
-                      {isTrackPlaying ? (
-                        <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
-                      ) : (
-                        <Play className="h-4 w-4 fill-current ml-0.5" aria-hidden="true" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleShare(track)}
-                      aria-label={`Share ${track.title}`}
-                      className="inline-flex items-center justify-center w-8 h-8 rounded-full text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
-                    >
-                      <Share className="h-[18px] w-[18px]" aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })}
-            </article>
-          </section>
+                    );
+                  })}
+                </article>
+              </section>
+            )}
+          </>
         )}
       </motion.main>
+
+      {/* Lyrics Modal */}
+      {lyricsTrack && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Lyrics for ${lyricsTrack.title}`}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          onClick={() => setLyricsTrack(null)}
+        >
+          <div
+            className="w-full max-w-md max-h-[80dvh] rounded-2xl glass-surface p-5 flex flex-col gap-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-headline text-title-md text-surface-foreground truncate">
+                  {lyricsTrack.title}
+                </h2>
+                <p className="font-body text-body-sm text-surface-on-variant truncate">
+                  {lyricsTrack.artist}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLyrics()}
+                  aria-label="Copy lyrics"
+                  className="inline-flex items-center gap-1 rounded-full glass-pill px-3 py-1.5 font-label text-label-sm text-surface-foreground"
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLyricsTrack(null)}
+                  aria-label="Close lyrics"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-full glass-pill text-surface-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-y-auto pr-1 font-body text-body-md text-surface-foreground whitespace-pre-wrap leading-relaxed">
+              {lyricsTrack.lyrics}
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

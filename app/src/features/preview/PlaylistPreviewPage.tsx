@@ -79,6 +79,12 @@ export function PlaylistPreviewPage() {
         quality: resolvedPreview.quality,
         embedArt: resolvedPreview.embedArt,
         itemIds: chosenIds,
+        contentType: resolvedPreview.type,
+        collectionTitle:
+          resolvedPreview.title ||
+          `${chosenIds.length} ${resolvedPreview.source} tracks`,
+        collectionThumbnail:
+          resolvedPreview.thumbnail ?? items[0]?.thumbnail ?? null,
         status: "queued",
         progress: 0,
         createdAt: Date.now(),

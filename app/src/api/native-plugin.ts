@@ -18,6 +18,12 @@ export interface MusicFetcherPluginInterface {
     items?: TrackItem[];
   }): Promise<{ job_id: string }>;
   getJobStatus(options: { jobId: string }): Promise<JobStatusResponse>;
+  exportToMusic(options: {
+    localUri: string;
+    title: string;
+    artist: string;
+    duration: number;
+  }): Promise<void>;
 }
 
 export const MusicFetcherNative =
