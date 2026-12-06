@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Capacitor } from "@capacitor/core";
+import { StatusBar, Style } from "@capacitor/status-bar";
 import { HashRouter, Navigate, Route, Routes } from "react-router";
 import { Toaster } from "sonner";
 import { MusicPlayerNative } from "@/api/native-player";
@@ -21,10 +22,18 @@ function PlayerRuntimeEffects() {
     const root = document.documentElement;
     if (theme === "dark") {
       root.classList.add("dark");
+      root.style.colorScheme = "dark";
     } else {
       root.classList.remove("dark");
+      root.style.colorScheme = "light";
     }
     if (Capacitor.isNativePlatform()) {
+      void StatusBar.setOverlaysWebView({ overlay: true }).catch(
+        () => undefined
+      );
+      void StatusBar.setStyle({
+        style: theme === "dark" ? Style.Dark : Style.Light,
+      }).catch(() => undefined);
       void MusicPlayerNative.setSystemBarsTheme({
         dark: theme === "dark",
       }).catch(() => undefined);

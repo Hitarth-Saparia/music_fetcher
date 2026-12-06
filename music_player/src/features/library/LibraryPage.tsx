@@ -142,7 +142,7 @@ export function LibraryPage() {
                   ? `${plTracks.length} liked songs`
                   : pl.id === "smart-all"
                     ? `${plTracks.length} downloaded audio files`
-                    : `${pl.type === "custom" ? "Your playlist" : "Downloaded playlist"} · ${plTracks.length} songs`;
+                    : `${pl.type === "custom" ? "Your playlist" : pl.type === "album" ? "Album" : "Downloaded playlist"} · ${plTracks.length} songs`;
 
               return (
                 <button

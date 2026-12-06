@@ -82,9 +82,49 @@ public class MusicPlaybackService extends Service {
     }
 
     private static volatile Callback callback;
+    private static volatile boolean serviceRunning = false;
+    private static final List<QueueTrack> sharedQueue = new ArrayList<>();
+    private static volatile int sharedQueueIndex = -1;
+    private static volatile String sharedRepeatMode = "off";
 
     public static void setCallback(Callback cb) {
         callback = cb;
+    }
+
+    public static boolean isServiceRunning() {
+        return serviceRunning;
+    }
+
+    public static void setSharedQueue(String queueJson, int currentIndex, String rep) {
+        synchronized (sharedQueue) {
+            if (rep != null) sharedRepeatMode = rep;
+            if (queueJson != null && !queueJson.isEmpty()) {
+                try {
+                    JSONArray arr = new JSONArray(queueJson);
+                    sharedQueue.clear();
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject o = arr.optJSONObject(i);
+                        if (o == null) continue;
+                        sharedQueue.add(new QueueTrack(
+                                o.optString("id", ""),
+                                o.optString("playbackUri", ""),
+                                o.optString("title", "Track"),
+                                o.optString("artist", "Unknown"),
+                                o.optString("album", "Downloaded Music"),
+                                o.optString("thumbnail", ""),
+                                o.optDouble("duration", 0)
+                        ));
+                    }
+                    sharedQueueIndex = currentIndex;
+                } catch (Exception e) {
+                    Log.w(TAG, "Failed updating native queue", e);
+                }
+            }
+        }
+    }
+
+    public static void setSharedRepeatMode(String rep) {
+        if (rep != null) sharedRepeatMode = rep;
     }
 
     private MediaPlayer mediaPlayer;
@@ -153,6 +193,7 @@ public class MusicPlaybackService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        serviceRunning = true;
         handler = new Handler(Looper.getMainLooper());
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         createNotificationChannel();
@@ -272,27 +313,12 @@ public class MusicPlaybackService extends Service {
     }
 
     private void updateNativeQueue(String queueJson, int currentIndex, String rep) {
-        if (rep != null) repeatMode = rep;
-        if (queueJson == null || queueJson.isEmpty()) return;
-        try {
-            JSONArray arr = new JSONArray(queueJson);
+        setSharedQueue(queueJson, currentIndex, rep);
+        synchronized (sharedQueue) {
             nativeQueue.clear();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                nativeQueue.add(new QueueTrack(
-                        o.optString("id", ""),
-                        o.optString("playbackUri", ""),
-                        o.optString("title", "Track"),
-                        o.optString("artist", "Unknown"),
-                        o.optString("album", "Downloaded Music"),
-                        o.optString("thumbnail", ""),
-                        o.optDouble("duration", 0)
-                ));
-            }
-            nativeQueueIndex = currentIndex;
-        } catch (Exception e) {
-            Log.w(TAG, "Failed updating native queue", e);
+            nativeQueue.addAll(sharedQueue);
+            nativeQueueIndex = sharedQueueIndex;
+            repeatMode = sharedRepeatMode;
         }
     }
 
@@ -336,6 +362,14 @@ public class MusicPlaybackService extends Service {
         isPrepared = false;
         playWhenReady = true;
 
+        synchronized (sharedQueue) {
+            if (!sharedQueue.isEmpty()) {
+                nativeQueue.clear();
+                nativeQueue.addAll(sharedQueue);
+                nativeQueueIndex = sharedQueueIndex;
+                repeatMode = sharedRepeatMode;
+            }
+        }
         if (!nativeQueue.isEmpty()) {
             for (int i = 0; i < nativeQueue.size(); i++) {
                 if (currentTrackId.equals(nativeQueue.get(i).trackId)) {
@@ -711,6 +745,7 @@ public class MusicPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        serviceRunning = false;
         if (handler != null) handler.removeCallbacksAndMessages(null);
         releasePlayer();
         if (mediaSession != null) {

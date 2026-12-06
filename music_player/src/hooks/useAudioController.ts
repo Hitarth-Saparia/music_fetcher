@@ -26,9 +26,9 @@ export function useAudioController(): void {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
-  // Sync downloaded tracks & playlists on launch (with OS audio permission check) and on resume
+  // Sync downloaded tracks & playlists silently on launch and on resume
   useEffect(() => {
-    void syncDownloads(true);
+    void syncDownloads(false);
     if (!Capacitor.isNativePlatform()) return;
     let remove: (() => void) | undefined;
     void CapApp.addListener("appStateChange", ({ isActive }) => {
@@ -109,11 +109,11 @@ export function useAudioController(): void {
   }, [player.currentIndex, player.queueIds, player.repeat, tracks]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!Capacitor.isNativePlatform() || player.queueIds.length === 0) return;
     void MusicPlayerNative.setRepeatMode({ repeatMode: player.repeat }).catch(
       () => undefined
     );
-  }, [player.repeat]);
+  }, [player.queueIds.length, player.repeat]);
 
   // Initialize HTML5 Audio fallback on Web/Browser
   useEffect(() => {

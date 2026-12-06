@@ -65,7 +65,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
             Uri.parse("content://com.hitarth.musicfetcher.library/snapshot");
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
-    private volatile boolean askedPermissionThisSession = false;
 
     @Override
     public void load() {
@@ -132,15 +131,20 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
     @PluginMethod
     public void syncLibrary(PluginCall call) {
         boolean includeAll = Boolean.TRUE.equals(call.getBoolean("includeAllDeviceAudio", false));
-        boolean promptPermission = !askedPermissionThisSession
-                || Boolean.TRUE.equals(call.getBoolean("promptPermission", false));
+        boolean promptPermission = Boolean.TRUE.equals(call.getBoolean("promptPermission", false));
 
-        if (!hasAudioPermission() && promptPermission) {
-            askedPermissionThisSession = true;
+        if (!hasAudioPermission() && promptPermission && getActivity() != null) {
             String alias = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     ? "mediaAudio"
                     : "storageAudio";
-            requestPermissionForAlias(alias, call, "audioPermissionCallback");
+            getActivity().runOnUiThread(() -> {
+                try {
+                    requestPermissionForAlias(alias, call, "audioPermissionCallback");
+                } catch (Throwable t) {
+                    Log.w(TAG, "Permission prompt skipped: " + t.getMessage());
+                    runSync(call, includeAll);
+                }
+            });
             return;
         }
         runSync(call, includeAll);
@@ -278,6 +282,9 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                     permissionMissing = true;
                 }
 
+                // 3) Auto-group un-playlisted tracks that share an Album tag (>= 2 songs, e.g. downloaded albums)
+                groupSharedAlbums(outTracks, outPlaylists);
+
                 JSObject result = new JSObject();
                 result.put("playlists", outPlaylists);
                 result.put("tracks", outTracks);
@@ -414,6 +421,82 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
             for (String tid : entry.getValue()) idsArr.put(tid);
             pl.put("trackIds", idsArr);
             outPlaylists.put(pl);
+        }
+    }
+
+    private static void groupSharedAlbums(JSArray outTracks, JSArray outPlaylists) {
+        try {
+            Set<String> existingTitles = new HashSet<>();
+            for (int i = 0; i < outPlaylists.length(); i++) {
+                JSONObject pl = outPlaylists.optJSONObject(i);
+                if (pl != null) {
+                    String t = pl.optString("title", "").trim().toLowerCase(Locale.US);
+                    if (!t.isEmpty()) existingTitles.add(t);
+                }
+            }
+
+            Map<String, List<JSONObject>> byAlbum = new HashMap<>();
+            Map<String, String> displayTitleByKey = new HashMap<>();
+
+            for (int i = 0; i < outTracks.length(); i++) {
+                JSONObject tr = outTracks.optJSONObject(i);
+                if (tr == null) continue;
+                String existingPl = tr.optString("playlistId", "");
+                if (!existingPl.isEmpty()) continue;
+
+                String album = tr.optString("album", "").trim();
+                String key = album.toLowerCase(Locale.US);
+                if (key.isEmpty()
+                        || "music_fetcher".equals(key)
+                        || "music".equals(key)
+                        || "downloads".equals(key)
+                        || "unknown".equals(key)
+                        || "unknown album".equals(key)
+                        || existingTitles.contains(key)) {
+                    continue;
+                }
+                displayTitleByKey.putIfAbsent(key, album);
+                byAlbum.computeIfAbsent(key, k -> new ArrayList<>()).add(tr);
+            }
+
+            for (Map.Entry<String, List<JSONObject>> entry : byAlbum.entrySet()) {
+                List<JSONObject> members = entry.getValue();
+                if (members.size() < 2) continue;
+
+                String key = entry.getKey();
+                String albumTitle = displayTitleByKey.get(key);
+                String plId = "album-" + Math.abs(key.hashCode());
+                JSArray idsArr = new JSArray();
+                String plThumb = null;
+                long newestAdded = 0L;
+
+                for (JSONObject tr : members) {
+                    String tid = tr.optString("id", "");
+                    if (tid.isEmpty()) continue;
+                    tr.put("playlistId", plId);
+                    tr.put("playlistTitle", albumTitle);
+                    idsArr.put(tid);
+                    if (plThumb == null) {
+                        String cand = tr.optString("thumbnail", "");
+                        if (!cand.isEmpty()) plThumb = cand;
+                    }
+                    newestAdded = Math.max(newestAdded, tr.optLong("addedAt", 0L));
+                }
+
+                if (idsArr.length() >= 2) {
+                    JSObject pl = new JSObject();
+                    pl.put("id", plId);
+                    pl.put("title", albumTitle);
+                    pl.put("type", "album");
+                    pl.put("thumbnail", plThumb);
+                    pl.put("source", "music_fetcher");
+                    pl.put("createdAt", newestAdded > 0 ? newestAdded : System.currentTimeMillis());
+                    pl.put("trackIds", idsArr);
+                    outPlaylists.put(pl);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Album grouping warning: " + e.getMessage());
         }
     }
 
@@ -564,50 +647,66 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
         JSArray tracksArr = call.getArray("tracks");
         Integer currentIndex = call.getInt("currentIndex", -1);
         String repeatMode = call.getString("repeatMode", "off");
-        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
-        intent.setAction(MusicPlaybackService.ACTION_SET_QUEUE);
-        intent.putExtra("queueJson", tracksArr != null ? tracksArr.toString() : "[]");
-        intent.putExtra("currentIndex", currentIndex != null ? currentIndex : -1);
-        intent.putExtra("repeatMode", repeatMode);
-        getContext().startService(intent);
+        String queueJson = tracksArr != null ? tracksArr.toString() : "[]";
+        int idx = currentIndex != null ? currentIndex : -1;
+        MusicPlaybackService.setSharedQueue(queueJson, idx, repeatMode);
+        if (MusicPlaybackService.isServiceRunning()) {
+            Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+            intent.setAction(MusicPlaybackService.ACTION_SET_QUEUE);
+            intent.putExtra("queueJson", queueJson);
+            intent.putExtra("currentIndex", idx);
+            intent.putExtra("repeatMode", repeatMode);
+            getContext().startService(intent);
+        }
         call.resolve();
     }
 
     @PluginMethod
     public void setRepeatMode(PluginCall call) {
         String repeatMode = call.getString("repeatMode", "off");
-        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
-        intent.setAction(MusicPlaybackService.ACTION_SET_REPEAT);
-        intent.putExtra("repeatMode", repeatMode);
-        getContext().startService(intent);
+        MusicPlaybackService.setSharedRepeatMode(repeatMode);
+        if (MusicPlaybackService.isServiceRunning()) {
+            Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+            intent.setAction(MusicPlaybackService.ACTION_SET_REPEAT);
+            intent.putExtra("repeatMode", repeatMode);
+            getContext().startService(intent);
+        }
         call.resolve();
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        sendServiceAction(MusicPlaybackService.ACTION_PAUSE);
+        if (MusicPlaybackService.isServiceRunning()) {
+            sendServiceAction(MusicPlaybackService.ACTION_PAUSE);
+        }
         call.resolve();
     }
 
     @PluginMethod
     public void resume(PluginCall call) {
-        sendServiceAction(MusicPlaybackService.ACTION_RESUME);
+        if (MusicPlaybackService.isServiceRunning()) {
+            sendServiceAction(MusicPlaybackService.ACTION_RESUME);
+        }
         call.resolve();
     }
 
     @PluginMethod
     public void seekTo(PluginCall call) {
-        Double pos = call.getDouble("positionSec", 0.0);
-        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
-        intent.setAction(MusicPlaybackService.ACTION_SEEK);
-        intent.putExtra("positionSec", pos != null ? pos : 0.0);
-        getContext().startService(intent);
+        if (MusicPlaybackService.isServiceRunning()) {
+            Double pos = call.getDouble("positionSec", 0.0);
+            Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+            intent.setAction(MusicPlaybackService.ACTION_SEEK);
+            intent.putExtra("positionSec", pos != null ? pos : 0.0);
+            getContext().startService(intent);
+        }
         call.resolve();
     }
 
     @PluginMethod
     public void stop(PluginCall call) {
-        sendServiceAction(MusicPlaybackService.ACTION_STOP);
+        if (MusicPlaybackService.isServiceRunning()) {
+            sendServiceAction(MusicPlaybackService.ACTION_STOP);
+        }
         call.resolve();
     }
 
@@ -619,19 +718,26 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
             return;
         }
         getActivity().runOnUiThread(() -> {
-            Window window = getActivity().getWindow();
-            int barColor = Color.parseColor(dark ? "#0B1220" : "#FFFFFF");
-            window.setStatusBarColor(barColor);
-            window.setNavigationBarColor(barColor);
-            View content = getActivity().findViewById(android.R.id.content);
-            if (content != null) {
-                content.setBackgroundColor(barColor);
-            }
-            WindowInsetsControllerCompat controller =
-                    WindowCompat.getInsetsController(window, window.getDecorView());
-            if (controller != null) {
-                controller.setAppearanceLightStatusBars(!dark);
-                controller.setAppearanceLightNavigationBars(!dark);
+            try {
+                Window window = getActivity().getWindow();
+                WindowCompat.setDecorFitsSystemWindows(window, false);
+                window.setStatusBarColor(Color.TRANSPARENT);
+                window.setNavigationBarColor(Color.TRANSPARENT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.setStatusBarContrastEnforced(false);
+                    window.setNavigationBarContrastEnforced(false);
+                }
+                WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(window, window.getDecorView());
+                if (controller != null) {
+                    controller.setAppearanceLightStatusBars(!dark);
+                    controller.setAppearanceLightNavigationBars(!dark);
+                }
+                if (getActivity() instanceof MainActivity) {
+                    ((MainActivity) getActivity()).pushSafeInsetsToWebView();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "System bars update warning", t);
             }
         });
         call.resolve();

@@ -21,7 +21,7 @@
   --mp-glass-nav: rgba(255, 255, 255, 0.60);
   --mp-mini-bg: rgba(255, 255, 255, 0.78);
 
-  scroll-padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(9.5rem + var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
 }
 
 .dark {
@@ -87,11 +87,11 @@
   }
 
   .safe-top {
-    padding-top: max(1.25rem, env(safe-area-inset-top, 0px));
+    padding-top: max(1.25rem, var(--mp-safe-top, env(safe-area-inset-top, 0px)));
   }
 
   .safe-bottom {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(0.625rem, var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
 }
 

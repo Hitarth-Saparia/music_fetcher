@@ -33,7 +33,7 @@ export function PlayerShell({ title, children }: PlayerShellProps) {
 
   return (
     <div className="relative z-10 min-h-dvh flex flex-col">
-      <header className="px-4 pt-3 pb-2 flex items-center justify-between gap-3">
+      <header className="w-full max-w-2xl mx-auto px-4 safe-top pb-2 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink truncate">
           {title}
         </h1>
@@ -78,49 +78,53 @@ export function PlayerShell({ title, children }: PlayerShellProps) {
         {children}
       </main>
 
-      <div className="fixed bottom-0 inset-x-0 z-30 flex flex-col max-w-2xl mx-auto">
-        <MiniPlayer />
+      <div className="fixed bottom-0 inset-x-0 z-30 flex flex-col">
+        <div className="w-full max-w-2xl mx-auto">
+          <MiniPlayer />
+        </div>
         <nav
           aria-label="Primary navigation"
-          className="mp-nav px-6 py-2.5 flex items-center justify-around"
+          className="w-full mp-nav safe-bottom"
         >
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              cn(
-                "flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition-colors",
-                isActive ? "text-accent" : "text-inkMuted hover:text-ink"
-              )
-            }
-          >
-            <Home className="w-5 h-5" />
-            <span>Home</span>
-          </NavLink>
-          <NavLink
-            to="/search"
-            className={({ isActive }) =>
-              cn(
-                "flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition-colors",
-                isActive ? "text-accent" : "text-inkMuted hover:text-ink"
-              )
-            }
-          >
-            <Search className="w-5 h-5" />
-            <span>Search</span>
-          </NavLink>
-          <NavLink
-            to="/library"
-            className={({ isActive }) =>
-              cn(
-                "flex flex-col items-center gap-1 px-4 py-1 text-xs font-medium transition-colors",
-                isActive ? "text-accent" : "text-inkMuted hover:text-ink"
-              )
-            }
-          >
-            <Library className="w-5 h-5" />
-            <span>Your Library</span>
-          </NavLink>
+          <div className="grid grid-cols-3 max-w-2xl mx-auto px-4 pt-2">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                cn(
+                  "flex flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] text-xs font-medium transition-colors",
+                  isActive ? "text-accent" : "text-inkMuted hover:text-ink"
+                )
+              }
+            >
+              <Home className="w-[22px] h-[22px]" />
+              <span>Home</span>
+            </NavLink>
+            <NavLink
+              to="/search"
+              className={({ isActive }) =>
+                cn(
+                  "flex flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] text-xs font-medium transition-colors",
+                  isActive ? "text-accent" : "text-inkMuted hover:text-ink"
+                )
+              }
+            >
+              <Search className="w-[22px] h-[22px]" />
+              <span>Search</span>
+            </NavLink>
+            <NavLink
+              to="/library"
+              className={({ isActive }) =>
+                cn(
+                  "flex flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] text-xs font-medium transition-colors",
+                  isActive ? "text-accent" : "text-inkMuted hover:text-ink"
+                )
+              }
+            >
+              <Library className="w-[22px] h-[22px]" />
+              <span>Your Library</span>
+            </NavLink>
+          </div>
         </nav>
       </div>
     </div>

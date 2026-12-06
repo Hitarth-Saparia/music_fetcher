@@ -40,8 +40,23 @@ export function HomePage() {
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
   const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
 
+  const collectionTrackIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const pl of syncedPlaylists) {
+      for (const tid of pl.trackIds) ids.add(tid);
+    }
+    return ids;
+  }, [syncedPlaylists]);
+
+  const standaloneSingles = useMemo(
+    () => tracks.filter((t) => !t.playlistId && !collectionTrackIds.has(t.id)),
+    [collectionTrackIds, tracks]
+  );
+
   const allPlaylists: Playlist[] = useMemo(() => {
     const smart: Playlist[] = [
+      ...syncedPlaylists,
+      ...customPlaylists,
       {
         id: "smart-liked",
         title: "Liked Songs",
@@ -61,7 +76,7 @@ export function HomePage() {
         trackIds: tracks.map((t) => t.id),
       },
     ];
-    return [...smart, ...syncedPlaylists, ...customPlaylists];
+    return smart;
   }, [customPlaylists, likedTrackIds, syncedPlaylists, tracks]);
 
   const quickGrid = allPlaylists.slice(0, 6);
@@ -255,7 +270,9 @@ export function HomePage() {
           filter !== "songs" && (
             <section className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-ink">Your Playlists</h2>
+                <h2 className="text-lg font-bold text-ink">
+                  Albums &amp; Playlists
+                </h2>
                 <button
                   type="button"
                   onClick={() => navigate("/library")}
@@ -290,6 +307,7 @@ export function HomePage() {
                           {pl.title}
                         </p>
                         <p className="text-xs text-inkMuted truncate">
+                          {pl.type === "album" ? "Album · " : ""}
                           {plTracks.length} track
                           {plTracks.length === 1 ? "" : "s"}
                         </p>
@@ -331,15 +349,19 @@ export function HomePage() {
           </section>
         )}
 
-        {/* Recently Downloaded tracks list */}
-        {tracks.length > 0 && filter !== "playlists" && (
-          <section className="flex flex-col gap-2">
-            <h2 className="text-lg font-bold text-ink">
-              {filter === "songs" ? "All Downloaded Songs" : "Recently Downloaded"}
-            </h2>
-            <div className="rounded-2xl mp-card p-1.5 flex flex-col gap-0.5">
-              {(filter === "songs" ? tracks : tracks.slice(0, 20)).map(
-                (track) => (
+        {/* Recently Downloaded tracks list (singles on All; everything on Songs) */}
+        {tracks.length > 0 &&
+          filter !== "playlists" &&
+          (filter === "songs" || standaloneSingles.length > 0) && (
+            <section className="flex flex-col gap-2">
+              <h2 className="text-lg font-bold text-ink">
+                {filter === "songs" ? "All Downloaded Songs" : "Singles"}
+              </h2>
+              <div className="rounded-2xl mp-card p-1.5 flex flex-col gap-0.5">
+                {(filter === "songs"
+                  ? tracks
+                  : standaloneSingles.slice(0, 20)
+                ).map((track) => (
                   <TrackRow
                     key={track.id}
                     track={track}
@@ -348,16 +370,17 @@ export function HomePage() {
                     onPlay={() =>
                       playSingleTrack(
                         track.id,
-                        tracks.map((t) => t.id)
+                        (filter === "songs" ? tracks : standaloneSingles).map(
+                          (t) => t.id
+                        )
                       )
                     }
                     onMore={() => setMenuTrack(track)}
                   />
-                )
-              )}
-            </div>
-          </section>
-        )}
+                ))}
+              </div>
+            </section>
+          )}
       </div>
 
       <TrackActionSheet

@@ -34,6 +34,14 @@ export function SearchPage() {
     [customPlaylists, syncedPlaylists]
   );
 
+  const collectionTrackIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const pl of syncedPlaylists) {
+      for (const id of pl.trackIds) ids.add(id);
+    }
+    return ids;
+  }, [syncedPlaylists]);
+
   const artists = useMemo(() => {
     const counts = new Map<string, number>();
     for (const t of tracks) {
@@ -48,14 +56,21 @@ export function SearchPage() {
   const q = query.trim().toLowerCase();
 
   const matchingTracks = useMemo(() => {
-    if (!q) return tracks;
+    if (!q) {
+      if (filter === "all") {
+        return tracks.filter(
+          (t) => !t.playlistId && !collectionTrackIds.has(t.id)
+        );
+      }
+      return tracks;
+    }
     return tracks.filter(
       (t) =>
         t.title.toLowerCase().includes(q) ||
         t.artist.toLowerCase().includes(q) ||
         (t.playlistTitle ?? "").toLowerCase().includes(q)
     );
-  }, [q, tracks]);
+  }, [collectionTrackIds, filter, q, tracks]);
 
   const matchingPlaylists = useMemo(() => {
     if (!q) return allPlaylists;
@@ -115,7 +130,7 @@ export function SearchPage() {
           matchingPlaylists.length > 0 && (
             <section className="flex flex-col gap-2">
               <h2 className="text-sm font-bold text-inkMuted uppercase tracking-wider">
-                Playlists
+                Albums &amp; Playlists
               </h2>
               <div className="grid grid-cols-1 gap-2">
                 {matchingPlaylists.map((pl) => {
@@ -141,7 +156,7 @@ export function SearchPage() {
                           {pl.title}
                         </p>
                         <p className="text-xs text-inkMuted truncate">
-                          Playlist · {plTracks.length} songs
+                          {pl.type === "album" ? "Album" : "Playlist"} · {plTracks.length} songs
                         </p>
                       </div>
                     </button>
@@ -176,10 +191,11 @@ export function SearchPage() {
             </section>
           )}
 
-        {(filter === "all" || filter === "songs") && (
+        {(filter === "songs" ||
+          (filter === "all" && (q.length > 0 || matchingTracks.length > 0))) && (
           <section className="flex flex-col gap-2">
             <h2 className="text-sm font-bold text-inkMuted uppercase tracking-wider">
-              Songs ({matchingTracks.length})
+              {filter === "all" && !q ? "Singles" : "Songs"} ({matchingTracks.length})
             </h2>
             {matchingTracks.length === 0 ? (
               <div className="rounded-2xl mp-card p-6 text-center text-sm text-inkMuted flex flex-col items-center gap-2">

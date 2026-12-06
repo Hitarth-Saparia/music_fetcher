@@ -159,7 +159,7 @@ export function NowPlayingModal() {
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
           transition={{ type: "spring", damping: 32, stiffness: 320 }}
-          className="fixed inset-0 z-50 bg-canvas flex flex-col px-5 pt-3 pb-5 overflow-hidden"
+          className="fixed inset-0 z-50 bg-canvas flex flex-col px-5 safe-top safe-bottom overflow-hidden"
         >
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-accent/25 via-transparent to-transparent" />
 
