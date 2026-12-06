@@ -1,0 +1,659 @@
+package com.hitarth.musicplayer;
+
+import android.Manifest;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Color;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.util.Log;
+import android.view.View;
+import android.view.Window;
+
+import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(
+        name = "MusicPlayer",
+        permissions = {
+                @Permission(
+                        alias = "mediaAudio",
+                        strings = { Manifest.permission.READ_MEDIA_AUDIO }
+                ),
+                @Permission(
+                        alias = "storageAudio",
+                        strings = { Manifest.permission.READ_EXTERNAL_STORAGE }
+                )
+        }
+)
+public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Callback {
+
+    private static final String TAG = "MusicPlayerPlugin";
+    private static final String FETCHER_PKG = "com.hitarth.musicfetcher";
+    private static final Uri FETCHER_SNAPSHOT_URI =
+            Uri.parse("content://com.hitarth.musicfetcher.library/snapshot");
+
+    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private volatile boolean askedPermissionThisSession = false;
+
+    @Override
+    public void load() {
+        super.load();
+        MusicPlaybackService.setCallback(this);
+    }
+
+    @Override
+    public void handleOnDestroy() {
+        MusicPlaybackService.setCallback(null);
+        executor.shutdownNow();
+        super.handleOnDestroy();
+    }
+
+    @Override
+    public void onStateChanged(boolean playing, double positionSec, double durationSec, String trackId) {
+        JSObject ret = new JSObject();
+        ret.put("isPlaying", playing);
+        ret.put("position", positionSec);
+        ret.put("duration", durationSec);
+        ret.put("trackId", trackId);
+        notifyListeners("playerState", ret);
+    }
+
+    @Override
+    public void onProgress(double positionSec, double durationSec, String trackId) {
+        JSObject ret = new JSObject();
+        ret.put("isPlaying", true);
+        ret.put("position", positionSec);
+        ret.put("duration", durationSec);
+        ret.put("trackId", trackId);
+        notifyListeners("playerProgress", ret);
+    }
+
+    @Override
+    public void onTrackChanged(String trackId, int index, double durationSec) {
+        JSObject ret = new JSObject();
+        ret.put("trackId", trackId);
+        ret.put("index", index);
+        ret.put("duration", durationSec);
+        ret.put("isPlaying", true);
+        ret.put("position", 0);
+        notifyListeners("trackChanged", ret);
+    }
+
+    @Override
+    public void onTrackEnded(String trackId) {
+        JSObject ret = new JSObject();
+        ret.put("isPlaying", false);
+        ret.put("position", 0);
+        ret.put("duration", 0);
+        ret.put("trackId", trackId);
+        notifyListeners("trackEnded", ret);
+    }
+
+    private boolean hasAudioPermission() {
+        String perm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? Manifest.permission.READ_MEDIA_AUDIO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+        return ContextCompat.checkSelfPermission(getContext(), perm)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    @PluginMethod
+    public void syncLibrary(PluginCall call) {
+        boolean includeAll = Boolean.TRUE.equals(call.getBoolean("includeAllDeviceAudio", false));
+        boolean promptPermission = !askedPermissionThisSession
+                || Boolean.TRUE.equals(call.getBoolean("promptPermission", false));
+
+        if (!hasAudioPermission() && promptPermission) {
+            askedPermissionThisSession = true;
+            String alias = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    ? "mediaAudio"
+                    : "storageAudio";
+            requestPermissionForAlias(alias, call, "audioPermissionCallback");
+            return;
+        }
+        runSync(call, includeAll);
+    }
+
+    @PermissionCallback
+    private void audioPermissionCallback(PluginCall call) {
+        boolean includeAll = Boolean.TRUE.equals(call.getBoolean("includeAllDeviceAudio", false));
+        runSync(call, includeAll);
+    }
+
+    private void runSync(PluginCall call, boolean includeAllDeviceAudio) {
+        executor.execute(() -> {
+            try {
+                boolean fetcherInstalled = isFetcherInstalled();
+                JSArray outPlaylists = new JSArray();
+                JSArray outTracks = new JSArray();
+                Set<String> seenSignatures = new HashSet<>();
+                Set<String> seenTrackIds = new HashSet<>();
+
+                // 1) Sync rich tracks, playlists, and lyrics directly from music_fetcher ContentProvider (100% offline)
+                try (Cursor cursor = getContext().getContentResolver().query(
+                        FETCHER_SNAPSHOT_URI, null, null, null, null
+                )) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        String rawJson = cursor.getString(0);
+                        JSONObject snapshot = new JSONObject(rawJson);
+                        fetcherInstalled = true;
+
+                        JSONArray pls = snapshot.optJSONArray("playlists");
+                        JSONArray trks = snapshot.optJSONArray("tracks");
+                        Map<String, String> cachedCoverByTrackId = new HashMap<>();
+
+                        if (trks != null) {
+                            for (int i = 0; i < trks.length(); i++) {
+                                JSONObject raw = trks.optJSONObject(i);
+                                if (raw == null) continue;
+                                String id = raw.optString("id", "");
+                                String contentUri = raw.optString("contentUri", "");
+                                if (id.isEmpty() || contentUri.isEmpty()) continue;
+
+                                String title = raw.optString("title", raw.optString("filename", "Track"));
+                                String artist = raw.optString("artist", "Unknown");
+                                String filename = raw.optString("filename", title + ".mp3");
+
+                                // Always prefer embedded offline ID3 artwork cached locally first
+                                String offlineCover = extractAndCacheCover(Uri.parse(contentUri), id);
+                                String remoteThumb = raw.optString("thumbnail", "");
+                                String resolvedThumb = (offlineCover != null && !offlineCover.isEmpty())
+                                        ? offlineCover
+                                        : (!remoteThumb.isEmpty() ? remoteThumb : null);
+                                if (offlineCover != null && !offlineCover.isEmpty()) {
+                                    cachedCoverByTrackId.put(id, offlineCover);
+                                }
+
+                                String lyrics = raw.optString("lyrics", "");
+                                if (lyrics.isEmpty()) {
+                                    lyrics = readEmbeddedUsltLyrics(Uri.parse(contentUri));
+                                }
+
+                                JSObject obj = new JSObject();
+                                obj.put("id", id);
+                                obj.put("filename", filename);
+                                obj.put("title", title);
+                                obj.put("artist", artist);
+                                if (!raw.optString("album", "").isEmpty()) {
+                                    obj.put("album", raw.optString("album"));
+                                }
+                                obj.put("duration", raw.optInt("duration", 0));
+                                obj.put("sizeBytes", raw.optLong("sizeBytes", 0L));
+                                obj.put("thumbnail", resolvedThumb);
+                                if (lyrics != null && !lyrics.isEmpty()) {
+                                    obj.put("lyrics", lyrics);
+                                }
+                                obj.put("playbackUri", contentUri);
+                                obj.put("source", "music_fetcher");
+                                if (!raw.optString("playlistId", "").isEmpty()) {
+                                    obj.put("playlistId", raw.optString("playlistId"));
+                                    obj.put("playlistTitle", raw.optString("playlistTitle"));
+                                }
+                                obj.put("addedAt", raw.optLong("addedAt", System.currentTimeMillis()));
+
+                                outTracks.put(obj);
+                                seenTrackIds.add(id);
+                                seenSignatures.add(sig(filename, title));
+                            }
+                        }
+
+                        if (pls != null) {
+                            for (int i = 0; i < pls.length(); i++) {
+                                JSONObject rawPl = pls.optJSONObject(i);
+                                if (rawPl == null) continue;
+                                JSObject pl = new JSObject();
+                                pl.put("id", rawPl.optString("id"));
+                                pl.put("title", rawPl.optString("title"));
+                                pl.put("type", rawPl.optString("type", "playlist"));
+                                pl.put("source", "music_fetcher");
+                                pl.put("createdAt", rawPl.optLong("createdAt", System.currentTimeMillis()));
+
+                                JSArray trackIds = new JSArray();
+                                JSONArray rawIds = rawPl.optJSONArray("trackIds");
+                                String firstOfflineCover = null;
+                                if (rawIds != null) {
+                                    for (int j = 0; j < rawIds.length(); j++) {
+                                        String tid = rawIds.optString(j, "");
+                                        if (seenTrackIds.contains(tid)) {
+                                            trackIds.put(tid);
+                                            if (firstOfflineCover == null) {
+                                                firstOfflineCover = cachedCoverByTrackId.get(tid);
+                                            }
+                                        }
+                                    }
+                                }
+                                String plThumb = rawPl.optString("thumbnail", "");
+                                pl.put("thumbnail", firstOfflineCover != null
+                                        ? firstOfflineCover
+                                        : (!plThumb.isEmpty() ? plThumb : null));
+
+                                if (trackIds.length() > 0) {
+                                    pl.put("trackIds", trackIds);
+                                    outPlaylists.put(pl);
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "music_fetcher snapshot skipped: " + e.getMessage());
+                }
+
+                // 2) Scan MediaStore audio exported to Music/music_fetcher (or all device audio if toggled)
+                boolean permissionMissing = false;
+                if (hasAudioPermission()) {
+                    scanMediaStore(includeAllDeviceAudio, seenSignatures, outTracks, outPlaylists);
+                } else {
+                    permissionMissing = true;
+                }
+
+                JSObject result = new JSObject();
+                result.put("playlists", outPlaylists);
+                result.put("tracks", outTracks);
+                result.put("musicFetcherInstalled", fetcherInstalled);
+                result.put("permissionMissing", permissionMissing);
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("Library sync failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    private void scanMediaStore(
+            boolean includeAllDeviceAudio,
+            Set<String> seenSignatures,
+            JSArray outTracks,
+            JSArray outPlaylists
+    ) {
+        List<String> proj = new ArrayList<>();
+        proj.add(MediaStore.Audio.Media._ID);
+        proj.add(MediaStore.Audio.Media.DISPLAY_NAME);
+        proj.add(MediaStore.Audio.Media.TITLE);
+        proj.add(MediaStore.Audio.Media.ARTIST);
+        proj.add(MediaStore.Audio.Media.ALBUM);
+        proj.add(MediaStore.Audio.Media.DURATION);
+        proj.add(MediaStore.Audio.Media.SIZE);
+        proj.add(MediaStore.Audio.Media.DATE_MODIFIED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            proj.add(MediaStore.Audio.Media.RELATIVE_PATH);
+        } else {
+            proj.add(MediaStore.Audio.Media.DATA);
+        }
+
+        Map<String, List<String>> folderPlaylists = new HashMap<>();
+
+        try (Cursor c = getContext().getContentResolver().query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                proj.toArray(new String[0]),
+                MediaStore.Audio.Media.IS_MUSIC + " != 0",
+                null,
+                MediaStore.Audio.Media.DATE_MODIFIED + " DESC"
+        )) {
+            if (c == null) return;
+            int idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+            int nameCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
+            int titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+            int artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+            int albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
+            int durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
+            int sizeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE);
+            int dateCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+            int pathCol = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    ? c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                    : c.getColumnIndex(MediaStore.Audio.Media.DATA);
+
+            while (c.moveToNext()) {
+                long msId = c.getLong(idCol);
+                String filename = c.getString(nameCol);
+                String title = c.getString(titleCol);
+                String artist = c.getString(artistCol);
+                String album = c.getString(albumCol);
+                long durMs = c.getLong(durCol);
+                long size = c.getLong(sizeCol);
+                long dateModSec = c.getLong(dateCol);
+                String relOrData = pathCol >= 0 ? c.getString(pathCol) : "";
+                if (relOrData == null) relOrData = "";
+
+                boolean fromFetcherFolder = relOrData.toLowerCase(Locale.US).contains("music_fetcher");
+                if (!includeAllDeviceAudio && !fromFetcherFolder) {
+                    continue;
+                }
+
+                if (filename == null) filename = "audio-" + msId + ".mp3";
+                if (title == null || title.trim().isEmpty()) {
+                    title = filename.replaceFirst("(?i)\\.[^.]+$", "");
+                }
+                if (artist == null || "<unknown>".equalsIgnoreCase(artist.trim())) {
+                    artist = "Unknown Artist";
+                }
+                if (seenSignatures.contains(sig(filename, title))) {
+                    continue;
+                }
+
+                Uri contentUri = ContentUris.withAppendedId(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, msId
+                );
+                String trackId = "ms-" + msId;
+                String thumb = extractAndCacheCover(contentUri, trackId);
+                String lyrics = readEmbeddedUsltLyrics(contentUri);
+
+                String playlistFolder = extractPlaylistSubfolder(relOrData);
+                String playlistId = playlistFolder != null ? "ms-pl-" + playlistFolder : null;
+
+                JSObject obj = new JSObject();
+                obj.put("id", trackId);
+                obj.put("filename", filename);
+                obj.put("title", title.trim());
+                obj.put("artist", artist.trim());
+                if (album != null && !album.trim().isEmpty() && !"<unknown>".equalsIgnoreCase(album.trim())) {
+                    obj.put("album", album.trim());
+                }
+                obj.put("duration", durMs > 0 ? Math.round(durMs / 1000f) : 0);
+                obj.put("sizeBytes", size);
+                obj.put("thumbnail", thumb);
+                if (lyrics != null && !lyrics.isEmpty()) {
+                    obj.put("lyrics", lyrics);
+                }
+                obj.put("playbackUri", contentUri.toString());
+                obj.put("source", fromFetcherFolder ? "music_fetcher" : "mediastore");
+                if (playlistId != null) {
+                    obj.put("playlistId", playlistId);
+                    obj.put("playlistTitle", playlistFolder);
+                    folderPlaylists.computeIfAbsent(playlistId, k -> new ArrayList<>()).add(trackId);
+                }
+                obj.put("addedAt", dateModSec * 1000L);
+
+                outTracks.put(obj);
+                seenSignatures.add(sig(filename, title));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "MediaStore scan warning: " + e.getMessage());
+        }
+
+        for (Map.Entry<String, List<String>> entry : folderPlaylists.entrySet()) {
+            String plId = entry.getKey();
+            String plName = plId.replaceFirst("^ms-pl-", "");
+            JSObject pl = new JSObject();
+            pl.put("id", plId);
+            pl.put("title", plName);
+            pl.put("type", "playlist");
+            pl.put("source", "mediastore");
+            pl.put("createdAt", System.currentTimeMillis());
+            JSArray idsArr = new JSArray();
+            for (String tid : entry.getValue()) idsArr.put(tid);
+            pl.put("trackIds", idsArr);
+            outPlaylists.put(pl);
+        }
+    }
+
+    private static String extractPlaylistSubfolder(String relOrData) {
+        if (relOrData == null) return null;
+        int idx = relOrData.toLowerCase(Locale.US).indexOf("music_fetcher/");
+        if (idx < 0) return null;
+        String rest = relOrData.substring(idx + "music_fetcher/".length());
+        String[] parts = rest.split("/");
+        if (parts.length == 0) return null;
+        String candidate = parts[0].trim();
+        if (candidate.isEmpty() || candidate.toLowerCase(Locale.US).endsWith(".mp3")) {
+            return null;
+        }
+        return candidate;
+    }
+
+    private String extractAndCacheCover(Uri audioUri, String trackId) {
+        File cacheDir = new File(getContext().getCacheDir(), "covers");
+        if (!cacheDir.exists() && !cacheDir.mkdirs()) return null;
+        File outFile = new File(cacheDir, Math.abs(trackId.hashCode()) + ".jpg");
+        if (outFile.isFile() && outFile.length() > 0) {
+            return Uri.fromFile(outFile).toString();
+        }
+        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(getContext(), audioUri);
+            byte[] pic = mmr.getEmbeddedPicture();
+            if (pic != null && pic.length > 0) {
+                try (FileOutputStream out = new FileOutputStream(outFile)) {
+                    out.write(pic);
+                }
+                return Uri.fromFile(outFile).toString();
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                mmr.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    private String readEmbeddedUsltLyrics(Uri audioUri) {
+        try (InputStream in = getContext().getContentResolver().openInputStream(audioUri)) {
+            if (in == null) return null;
+            byte[] header = new byte[10];
+            if (in.read(header) < 10) return null;
+            if (header[0] != 'I' || header[1] != 'D' || header[2] != '3') return null;
+            int version = header[3] & 0xFF;
+            if (version < 3) return null;
+
+            int tagSize = ((header[6] & 0x7F) << 21)
+                    | ((header[7] & 0x7F) << 14)
+                    | ((header[8] & 0x7F) << 7)
+                    | (header[9] & 0x7F);
+            int cap = Math.min(tagSize, 524288);
+            byte[] body = new byte[cap];
+            int totalRead = 0;
+            while (totalRead < cap) {
+                int r = in.read(body, totalRead, cap - totalRead);
+                if (r <= 0) break;
+                totalRead += r;
+            }
+            int pos = 0;
+            while (pos + 10 <= totalRead) {
+                String frameId = new String(body, pos, 4, StandardCharsets.US_ASCII);
+                if (frameId.charAt(0) == 0) break;
+                int fSize = version >= 4
+                        ? (((body[pos + 4] & 0x7F) << 21) | ((body[pos + 5] & 0x7F) << 14)
+                        | ((body[pos + 6] & 0x7F) << 7) | (body[pos + 7] & 0x7F))
+                        : (((body[pos + 4] & 0xFF) << 24) | ((body[pos + 5] & 0xFF) << 16)
+                        | ((body[pos + 6] & 0xFF) << 8) | (body[pos + 7] & 0xFF));
+                pos += 10;
+                if (fSize <= 0 || pos + fSize > totalRead) break;
+                if ("USLT".equals(frameId) && fSize > 4) {
+                    int enc = body[pos] & 0xFF;
+                    int idx = pos + 4;
+                    if (enc == 0 || enc == 3) {
+                        while (idx < pos + fSize && body[idx] != 0) idx++;
+                        idx++;
+                        if (idx < pos + fSize) {
+                            return new String(
+                                    body, idx, pos + fSize - idx,
+                                    enc == 3 ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1
+                            ).trim();
+                        }
+                    } else if (enc == 1 || enc == 2) {
+                        while (idx + 1 < pos + fSize && !(body[idx] == 0 && body[idx + 1] == 0)) idx += 2;
+                        idx += 2;
+                        if (idx < pos + fSize) {
+                            return new String(
+                                    body, idx, pos + fSize - idx,
+                                    enc == 1 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_16BE
+                            ).trim();
+                        }
+                    }
+                }
+                pos += fSize;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    private static String sig(String filename, String title) {
+        return (filename == null ? "" : filename.trim().toLowerCase(Locale.US))
+                + "|"
+                + (title == null ? "" : title.trim().toLowerCase(Locale.US));
+    }
+
+    private boolean isFetcherInstalled() {
+        try {
+            getContext().getPackageManager().getPackageInfo(FETCHER_PKG, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @PluginMethod
+    public void playTrack(PluginCall call) {
+        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+        intent.setAction(MusicPlaybackService.ACTION_PLAY_URI);
+        intent.putExtra("trackId", call.getString("trackId", ""));
+        intent.putExtra("uri", call.getString("uri", ""));
+        intent.putExtra("title", call.getString("title", "Audio Track"));
+        intent.putExtra("artist", call.getString("artist", "Unknown"));
+        intent.putExtra("album", call.getString("album", "Downloaded Music"));
+        intent.putExtra("thumbnail", call.getString("thumbnail", null));
+        Integer qIdx = call.getInt("queueIndex", -1);
+        intent.putExtra("queueIndex", qIdx != null ? qIdx : -1);
+        Double dur = call.getDouble("duration", 0.0);
+        intent.putExtra("duration", dur != null ? dur : 0.0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(intent);
+        } else {
+            getContext().startService(intent);
+        }
+        JSObject ret = new JSObject();
+        ret.put("duration", dur != null ? dur : 0.0);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setQueue(PluginCall call) {
+        JSArray tracksArr = call.getArray("tracks");
+        Integer currentIndex = call.getInt("currentIndex", -1);
+        String repeatMode = call.getString("repeatMode", "off");
+        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+        intent.setAction(MusicPlaybackService.ACTION_SET_QUEUE);
+        intent.putExtra("queueJson", tracksArr != null ? tracksArr.toString() : "[]");
+        intent.putExtra("currentIndex", currentIndex != null ? currentIndex : -1);
+        intent.putExtra("repeatMode", repeatMode);
+        getContext().startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setRepeatMode(PluginCall call) {
+        String repeatMode = call.getString("repeatMode", "off");
+        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+        intent.setAction(MusicPlaybackService.ACTION_SET_REPEAT);
+        intent.putExtra("repeatMode", repeatMode);
+        getContext().startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pause(PluginCall call) {
+        sendServiceAction(MusicPlaybackService.ACTION_PAUSE);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void resume(PluginCall call) {
+        sendServiceAction(MusicPlaybackService.ACTION_RESUME);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void seekTo(PluginCall call) {
+        Double pos = call.getDouble("positionSec", 0.0);
+        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+        intent.setAction(MusicPlaybackService.ACTION_SEEK);
+        intent.putExtra("positionSec", pos != null ? pos : 0.0);
+        getContext().startService(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        sendServiceAction(MusicPlaybackService.ACTION_STOP);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setSystemBarsTheme(PluginCall call) {
+        boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", true));
+        if (getActivity() == null) {
+            call.resolve();
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            Window window = getActivity().getWindow();
+            int barColor = Color.parseColor(dark ? "#0B1220" : "#FFFFFF");
+            window.setStatusBarColor(barColor);
+            window.setNavigationBarColor(barColor);
+            View content = getActivity().findViewById(android.R.id.content);
+            if (content != null) {
+                content.setBackgroundColor(barColor);
+            }
+            WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(window, window.getDecorView());
+            if (controller != null) {
+                controller.setAppearanceLightStatusBars(!dark);
+                controller.setAppearanceLightNavigationBars(!dark);
+            }
+        });
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openDownloaderApp(PluginCall call) {
+        Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(FETCHER_PKG);
+        JSObject ret = new JSObject();
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(launch);
+            ret.put("opened", true);
+        } else {
+            ret.put("opened", false);
+        }
+        call.resolve(ret);
+    }
+
+    private void sendServiceAction(String action) {
+        Intent intent = new Intent(getContext(), MusicPlaybackService.class);
+        intent.setAction(action);
+        getContext().startService(intent);
+    }
+}

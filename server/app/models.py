@@ -33,6 +33,9 @@ class DownloadRequest(BaseModel):
     quality: Literal["128", "192", "320"] = DEFAULT_QUALITY
     embed_art: bool = True
     item_ids: list[str] | None = None
+    collection_title: str | None = None
+    collection_type: Literal["track", "video", "album", "playlist", "single"] | None = None
+    collection_thumbnail: str | None = None
 
 
 class DownloadResponse(BaseModel):
@@ -69,3 +72,6 @@ class JobStatusResponse(BaseModel):
     files: list[OutputFile] = Field(default_factory=list)
     source: Literal["youtube", "spotify"] | None = None
     quality: str | None = None
+    collection_title: str | None = None
+    collection_type: str | None = None
+    collection_thumbnail: str | None = None

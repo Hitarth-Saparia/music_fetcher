@@ -9,6 +9,15 @@ DOWNLOADS_DIR = Path(
 ).resolve()
 DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
+_default_static = BASE_DIR / "static"
+_repo_dist = BASE_DIR.parent / "app" / "dist"
+STATIC_DIR = Path(
+    os.environ.get(
+        "MUSIC_FETCHER_STATIC_DIR",
+        str(_default_static if _default_static.is_dir() else _repo_dist),
+    )
+).resolve()
+
 ALLOWED_BITRATES = {"128", "192", "320"}
 DEFAULT_QUALITY = "320"
 

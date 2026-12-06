@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Copy,
   Disc3,
+  Download,
   FileText,
   FolderOpen,
   Pause,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
+import { MusicFetcherNative } from "@/api/native-plugin";
 import { AppShell } from "@/components/AppShell";
 import { formatDuration, formatFileSize } from "@/lib/formatters";
 import { hapticLight } from "@/lib/haptics";
@@ -119,7 +121,7 @@ function TrackRow({
   onOpenLyrics,
 }: TrackRowProps) {
   const sizeLabel = formatFileSize(track.sizeBytes);
-  const subtitle = sizeLabel ? `${track.artist} · ${sizeLabel}` : track.artist;
+  const showWebDownload = !Capacitor.isNativePlatform() && Boolean(track.audioUrl);
 
   return (
     <div className="flex items-center gap-3 px-4 py-3.5 transition-colors duration-state-change ease-state-change">
@@ -140,13 +142,20 @@ function TrackRow({
           {track.title}
         </h2>
         <p className="font-body text-body-sm text-surface-on-variant truncate">
-          {subtitle}
+          {track.artist}
         </p>
       </div>
 
-      <span className="font-mono text-mono-sm text-surface-on-variant tabular-nums shrink-0">
-        {formatDuration(track.duration)}
-      </span>
+      <div className="flex flex-col items-end shrink-0 tabular-nums">
+        <span className="font-mono text-mono-sm text-surface-on-variant">
+          {formatDuration(track.duration)}
+        </span>
+        {sizeLabel && (
+          <span className="font-mono text-[11px] leading-tight text-surface-on-variant/80">
+            {sizeLabel}
+          </span>
+        )}
+      </div>
 
       {track.lyrics && (
         <button
@@ -158,6 +167,18 @@ function TrackRow({
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
         </button>
+      )}
+
+      {showWebDownload && (
+        <a
+          href={track.audioUrl}
+          download={track.filename}
+          aria-label={`Save ${track.title}`}
+          title="Save MP3 to device"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-full glass-pill text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+        </a>
       )}
 
       <button
@@ -196,11 +217,57 @@ export function LibraryPage() {
   const playTrack = useAppStore((s) => s.playTrack);
   const togglePlayPause = useAppStore((s) => s.togglePlayPause);
   const updateLibraryTrack = useAppStore((s) => s.updateLibraryTrack);
+  const addLibraryTracks = useAppStore((s) => s.addLibraryTracks);
 
   const [selectedCollectionJobId, setSelectedCollectionJobId] = useState<
     string | null
   >(null);
   const [lyricsTrack, setLyricsTrack] = useState<LibraryTrack | null>(null);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+      return;
+    }
+    let cancelled = false;
+    void MusicFetcherNative.listDownloadedTracks()
+      .then(({ tracks }) => {
+        if (cancelled || !tracks?.length) return;
+        const current = useAppStore.getState().library;
+        const existingKeys = new Set(
+          current.flatMap((t) => [t.filename, t.localUri].filter(Boolean))
+        );
+        const missing: LibraryTrack[] = tracks
+          .filter(
+            (item) =>
+              !existingKeys.has(item.filename) &&
+              !existingKeys.has(item.download_url)
+          )
+          .map((item, idx) => ({
+            id: `local-${item.filename}-${item.added_at ?? idx}`,
+            jobId: "local",
+            filename: item.filename,
+            title: item.title,
+            artist: item.artist,
+            duration: item.duration || 0,
+            sizeBytes: item.size_bytes,
+            thumbnail: null,
+            audioUrl: Capacitor.convertFileSrc(item.download_url),
+            localUri: item.download_url,
+            source: item.lyrics ? "spotify" : "youtube",
+            quality: "320",
+            addedAt: item.added_at ?? Date.now(),
+            lyrics: item.lyrics ?? null,
+          }));
+        if (missing.length > 0) {
+          addLibraryTracks(missing);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [addLibraryTracks]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;

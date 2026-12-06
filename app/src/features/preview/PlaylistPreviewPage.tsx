@@ -7,7 +7,12 @@ import { startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
-import { formatCollectionDuration, formatDuration } from "@/lib/formatters";
+import {
+  estimateAudioSizeBytes,
+  formatCollectionDuration,
+  formatDuration,
+  formatFileSize,
+} from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -29,6 +34,12 @@ export function PlaylistPreviewPage() {
     () => formatCollectionDuration(items),
     [items]
   );
+  const estimatedCollectionSizeLabel = useMemo(() => {
+    if (!resolvedPreview) return "";
+    const totalSec = items.reduce((acc, item) => acc + (item.duration || 0), 0);
+    const bytes = estimateAudioSizeBytes(totalSec, resolvedPreview.quality);
+    return formatFileSize(bytes);
+  }, [items, resolvedPreview]);
 
   const toggleItem = (id: string) => {
     void hapticLight();
@@ -63,6 +74,12 @@ export function PlaylistPreviewPage() {
         embed_art: resolvedPreview.embedArt,
         item_ids: chosenIds,
         items: selectedItems,
+        collection_title:
+          resolvedPreview.title ||
+          `${chosenIds.length} ${resolvedPreview.source} tracks`,
+        collection_type: resolvedPreview.type,
+        collection_thumbnail:
+          resolvedPreview.thumbnail ?? items[0]?.thumbnail ?? null,
       });
 
       enqueueItem({
@@ -203,8 +220,14 @@ export function PlaylistPreviewPage() {
                   {resolvedPreview.title || "Untitled Collection"}
                 </h1>
                 <p className="font-body text-body-sm text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
-                  {items.length} tracks · {totalDurationLabel} ·{" "}
-                  {resolvedPreview.quality} kbps
+                  {[
+                    `${items.length} tracks`,
+                    totalDurationLabel,
+                    `${resolvedPreview.quality} kbps`,
+                    estimatedCollectionSizeLabel ? `~${estimatedCollectionSizeLabel}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
             </section>
@@ -262,9 +285,22 @@ export function PlaylistPreviewPage() {
                           {item.artist}
                         </span>
                       </div>
-                      <span className="font-mono text-mono-sm text-surface-on-variant tabular-nums shrink-0">
-                        {formatDuration(item.duration)}
-                      </span>
+                      <div className="flex flex-col items-end shrink-0 tabular-nums">
+                        <span className="font-mono text-mono-sm text-surface-on-variant">
+                          {formatDuration(item.duration)}
+                        </span>
+                        {item.duration > 0 && (
+                          <span className="font-mono text-[11px] leading-tight text-surface-on-variant/75">
+                            ~
+                            {formatFileSize(
+                              estimateAudioSizeBytes(
+                                item.duration,
+                                resolvedPreview.quality
+                              )
+                            )}
+                          </span>
+                        )}
+                      </div>
                       <Checkbox
                         checked={checked}
                         onCheckedChange={() => toggleItem(item.id)}

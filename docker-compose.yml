@@ -1,0 +1,23 @@
+services:
+  music-fetcher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: music-fetcher:latest
+    container_name: music-fetcher
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      MUSIC_FETCHER_OUTPUT_DIR: /data/music
+      MUSIC_FETCHER_STATIC_DIR: /app/static
+    volumes:
+      - music_fetcher_data:/data/music
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  music_fetcher_data:

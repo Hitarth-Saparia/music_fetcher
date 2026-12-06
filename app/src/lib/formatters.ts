@@ -1,4 +1,4 @@
-import type { TrackItem } from "@/types/music";
+import type { AudioQuality, TrackItem } from "@/types/music";
 
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "—";
@@ -25,6 +25,15 @@ export function formatCollectionDuration(items: TrackItem[]): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${mins}m ${secs.toString().padStart(2, "0")}s`;
+}
+
+export function estimateAudioSizeBytes(
+  durationSeconds: number,
+  quality: AudioQuality
+): number {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
+  const kbps = Number(quality) || 192;
+  return Math.round((durationSeconds * kbps * 1000) / 8);
 }
 
 export function sanitizeBaseUrl(url: string): string {

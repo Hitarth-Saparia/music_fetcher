@@ -138,7 +138,18 @@ def build_yt_opts(
         "quiet": True,
         "no_warnings": True,
         "postprocessors": postprocessors,
+        "postprocessor_args": {"ExtractAudio": ["-threads", "0", "-compression_level", "7"]},
     }
+    if shutil.which("aria2c"):
+        opts["external_downloader"] = {"default": "aria2c", "dash": "native", "m3u8": "native"}
+        opts["external_downloader_args"] = {
+            "aria2c": [
+                "-x", "8", "-s", "8", "-k", "1M",
+                "--min-split-size=1M",
+                "--max-connection-per-server=8",
+                "--summary-interval=1",
+            ]
+        }
     if progress_hook:
         opts["progress_hooks"] = [progress_hook]
     if postprocessor_hook:
@@ -168,20 +179,24 @@ def download_youtube(
         targets = resolved_items
 
     total_targets = max(1, len(targets))
-    completed_count = 0
+    track_progress = [0] * total_targets
     progress_lock = threading.Lock()
     file_lock = threading.Lock()
     ordered_results: list[tuple[Path, TrackItem] | None] = [None] * total_targets
 
+    def _emit_aggregate(stage: str) -> None:
+        if not on_progress:
+            return
+        avg_pct = sum(track_progress) / total_targets
+        overall = min(90, max(8, 8 + round(avg_pct * 0.82)))
+        on_progress(stage, overall)
+
     def _download_one(idx: int, item: TrackItem) -> None:
-        nonlocal completed_count
         stage_dir = output_dir / f".stage_{idx}"
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)
 
         def _progress_hook(d: dict[str, Any]) -> None:
-            if not on_progress:
-                return
             status = d.get("status")
             if status == "downloading":
                 downloaded = d.get("downloaded_bytes") or 0
@@ -189,21 +204,28 @@ def download_youtube(
                 frag_idx = d.get("fragment_index") or 0
                 frag_cnt = d.get("fragment_count") or 0
                 if total > 0:
-                    item_pct = downloaded / total
+                    ratio = min(1.0, max(0.0, downloaded / total))
                 elif frag_cnt > 0:
-                    item_pct = frag_idx / frag_cnt
+                    ratio = min(1.0, max(0.0, frag_idx / frag_cnt))
                 else:
-                    item_pct = 0.35
+                    ratio = 0.25
+                pct = min(78, max(track_progress[idx], round(ratio * 78)))
                 with progress_lock:
-                    overall = int(((completed_count + item_pct * 0.7) / total_targets) * 75) + 10
-                    on_progress("downloading", min(82, max(10, overall)))
+                    if pct > track_progress[idx]:
+                        track_progress[idx] = pct
+                    _emit_aggregate("downloading")
             elif status == "finished":
                 with progress_lock:
-                    on_progress("converting", min(88, 70 + int((completed_count + 1) / total_targets * 18)))
+                    if track_progress[idx] < 80:
+                        track_progress[idx] = 80
+                    _emit_aggregate("converting")
 
         def _pp_hook(d: dict[str, Any]) -> None:
-            if on_progress and d.get("status") == "started":
-                on_progress("converting", 85)
+            if d.get("status") == "started":
+                with progress_lock:
+                    if track_progress[idx] < 86:
+                        track_progress[idx] = 86
+                    _emit_aggregate("converting")
 
         try:
             opts = build_yt_opts(
@@ -229,7 +251,8 @@ def download_youtube(
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
             with progress_lock:
-                completed_count += 1
+                track_progress[idx] = 100
+                _emit_aggregate("converting")
 
     with ThreadPoolExecutor(max_workers=min(4, total_targets)) as pool:
         futures = [pool.submit(_download_one, idx, item) for idx, item in enumerate(targets)]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -211,8 +212,8 @@ def fetch_spotify_lyrics(title: str, artist: str, duration: int = 0) -> tuple[st
 
 
 def resolve_spotify(url: str, scratch_dir: Path | None = None) -> tuple[str | None, str | None, list[TrackItem]]:
-    """Resolve Spotify track, album, or playlist metadata."""
-    if scratch_dir:
+    """Resolve Spotify track, album, or playlist metadata quickly via embed/oEmbed."""
+    if scratch_dir and os.environ.get("MUSIC_FETCHER_USE_SPOTDL") == "1":
         scratch_dir.mkdir(parents=True, exist_ok=True)
         save_path = scratch_dir / "spotdl_meta.spotdl"
         try:
@@ -268,43 +269,79 @@ def download_spotify(
     if on_progress:
         on_progress("downloading", 25)
 
-    # First attempt refactored spotdl CLI (matching spotify_audio.py)
-    try:
-        target_urls = [t.url or url for t in targets] if item_ids else [url]
-        for target in target_urls:
-            cmd = build_spotdl_cmd(target, output_dir, quality=quality)
-            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-            if proc.returncode != 0:
-                raise RuntimeError(proc.stderr.strip() or "spotdl exited non-zero")
-        mp3s = sorted(output_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
-        if mp3s:
-            if on_progress:
-                on_progress("converting", 82)
-            paired: list[tuple[Path, TrackItem]] = []
-            for idx, mp3 in enumerate(mp3s):
-                meta = targets[idx] if idx < len(targets) else targets[0]
-                paired.append((mp3, meta))
-            return paired
-    except Exception:
-        # Clean partial files and fall back to yt-dlp search using resolved artist + title
-        for partial in output_dir.glob("*"):
-            partial.unlink(missing_ok=True)
+    # Optional spotdl CLI (opt-in via MUSIC_FETCHER_USE_SPOTDL=1; disabled by default to avoid 30-180s Spotify API stalls)
+    if os.environ.get("MUSIC_FETCHER_USE_SPOTDL") == "1":
+        try:
+            target_urls = [t.url or url for t in targets] if item_ids else [url]
+            for target in target_urls:
+                cmd = build_spotdl_cmd(target, output_dir, quality=quality)
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+                if proc.returncode != 0:
+                    raise RuntimeError(proc.stderr.strip() or "spotdl exited non-zero")
+            mp3s = sorted(output_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+            if mp3s:
+                if on_progress:
+                    on_progress("converting", 82)
+                paired: list[tuple[Path, TrackItem]] = []
+                for idx, mp3 in enumerate(mp3s):
+                    meta = targets[idx] if idx < len(targets) else targets[0]
+                    paired.append((mp3, meta))
+                return paired
+        except Exception:
+            for partial in output_dir.glob("*"):
+                partial.unlink(missing_ok=True)
 
     # Fallback: resolve audio from YouTube via yt-dlp query so Spotify links work cleanly
     # even when spotdl API rate-limits or lacks local Spotify OAuth/client credentials.
     total = max(1, len(targets))
-    completed = 0
+    track_progress = [0] * total
     progress_lock = threading.Lock()
     file_lock = threading.Lock()
     ordered_results: list[tuple[Path, TrackItem] | None] = [None] * total
 
+    def _emit_aggregate(stage: str) -> None:
+        if not on_progress:
+            return
+        avg_pct = sum(track_progress) / total
+        overall = min(90, max(10, 10 + round(avg_pct * 0.80)))
+        on_progress(stage, overall)
+
     def _download_fallback_one(idx: int, item: TrackItem) -> None:
-        nonlocal completed
         stage_dir = output_dir / f".stage_{idx}"
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)
+
+        def _progress_hook(d: dict[str, Any]) -> None:
+            status = d.get("status")
+            if status == "downloading":
+                downloaded = d.get("downloaded_bytes") or 0
+                tot = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                frag_idx = d.get("fragment_index") or 0
+                frag_cnt = d.get("fragment_count") or 0
+                if tot > 0:
+                    ratio = min(1.0, max(0.0, downloaded / tot))
+                elif frag_cnt > 0:
+                    ratio = min(1.0, max(0.0, frag_idx / frag_cnt))
+                else:
+                    ratio = 0.25
+                pct = min(78, max(track_progress[idx], round(ratio * 78)))
+                with progress_lock:
+                    if pct > track_progress[idx]:
+                        track_progress[idx] = pct
+                    _emit_aggregate("downloading")
+            elif status == "finished":
+                with progress_lock:
+                    if track_progress[idx] < 82:
+                        track_progress[idx] = 82
+                    _emit_aggregate("converting")
+
         try:
-            opts = build_yt_opts(stage_dir, quality=quality, embed_art=embed_art)
+            opts = build_yt_opts(
+                stage_dir,
+                quality=quality,
+                embed_art=embed_art,
+                progress_hook=_progress_hook,
+            )
             query = f"ytsearch1:{item.artist} - {item.title} audio"
             with YoutubeDL(opts) as ydl:
                 ydl.download([query])
@@ -321,10 +358,8 @@ def download_spotify(
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
             with progress_lock:
-                completed += 1
-                if on_progress:
-                    pct = 25 + int((completed / total) * 62)
-                    on_progress("downloading" if completed < total else "converting", min(87, pct))
+                track_progress[idx] = 100
+                _emit_aggregate("converting")
 
     with ThreadPoolExecutor(max_workers=min(4, total)) as pool:
         futures = [pool.submit(_download_fallback_one, idx, item) for idx, item in enumerate(targets)]

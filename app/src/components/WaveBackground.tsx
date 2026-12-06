@@ -61,9 +61,9 @@ export function WaveBackground() {
     () =>
       theme === "dark"
         ? {
-            cloudColor: "#4d739e",
-            skyTopColor: "#070d18",
-            skyBottomColor: "#132a47",
+            cloudColor: "#78bef5",
+            skyTopColor: "#060c18",
+            skyBottomColor: "#11284a",
           }
         : {
             cloudColor: "#fbf8f2",
@@ -79,15 +79,6 @@ export function WaveBackground() {
     const timer = window.setTimeout(() => {
       const canvas = wrapperRef.current?.querySelector("canvas");
       if (!canvas || canvas.width === 0 || canvas.height === 0) {
-        setWebglHealthy(false);
-        return;
-      }
-      const gl = canvas.getContext("webgl", {
-        alpha: false,
-        antialias: false,
-        premultipliedAlpha: false,
-      });
-      if (!gl || gl.isContextLost()) {
         setWebglHealthy(false);
       }
     }, 350);
@@ -120,7 +111,7 @@ export function WaveBackground() {
       <WebGLBoundary fallback={fallback}>
         <CloudShader
           className="h-full w-full"
-          speed={isForeground ? 3.2 : 0}
+          speed={isForeground ? 1.35 : 0}
           count={6}
           cloudColor={cloudColors.cloudColor}
           skyTopColor={cloudColors.skyTopColor}

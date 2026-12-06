@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
+import { formatFileSize } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
@@ -45,6 +46,9 @@ export function QueuePage() {
         quality: item.quality,
         embed_art: item.embedArt,
         item_ids: item.itemIds,
+        collection_title: item.collectionTitle,
+        collection_type: item.contentType,
+        collection_thumbnail: item.collectionThumbnail,
       });
       updateQueueItem(item.id, { jobId: job_id });
       toast.success(`Retrying "${item.title}"`);
@@ -145,7 +149,16 @@ export function QueuePage() {
                         {failed && item.error
                           ? `${item.artist} · ${item.error}`
                           : done
-                            ? `${item.artist} · Saved to Music`
+                            ? [
+                                item.artist,
+                                item.fileCount && item.fileCount > 1
+                                  ? `${item.fileCount} tracks`
+                                  : "",
+                                formatFileSize(item.sizeBytes),
+                                "Saved",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")
                             : `${item.artist} · ${item.quality} kbps`}
                       </p>
                     </div>
@@ -178,7 +191,7 @@ export function QueuePage() {
                       aria-valuemax={100}
                     >
                       <div
-                        className="h-full rounded-full bg-primary relative overflow-hidden transition-[width] duration-surface-enter ease-surface-enter"
+                        className="h-full rounded-full bg-primary relative overflow-hidden transition-[width] duration-200 ease-out"
                         style={{ width: `${item.progress}%` }}
                       >
                         {active && (

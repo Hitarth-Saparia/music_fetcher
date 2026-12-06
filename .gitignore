@@ -8,10 +8,19 @@ server/downloads/
 # Node / Vite / Capacitor
 app/node_modules/
 app/dist/
+music_player/node_modules/
+music_player/dist/
 *.tsbuildinfo
 app/android/.gradle/
 app/android/build/
 app/android/app/build/
 app/android/local.properties
+music_player/android/.gradle/
+music_player/android/build/
+music_player/android/app/build/
+music_player/android/local.properties
+music_player/android/app/src/main/assets/public/
+music_player/android/app/src/main/assets/capacitor.config.json
+music_player/android/capacitor-cordova-android-plugins/
 app/ios/App/Pods/
 .DS_Store

@@ -1,0 +1,23 @@
+{
+  "name": "music_fetcher",
+  "short_name": "music_fetcher",
+  "description": "Fetch YouTube and Spotify tracks, albums, and playlists as tagged MP3s.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b1220",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

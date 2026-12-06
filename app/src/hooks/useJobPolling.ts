@@ -1,13 +1,22 @@
-import { useEffect, useRef } from "react";
-import { useQueries } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { toast } from "sonner";
-import { buildFileUrl, getJobStatus } from "@/api/client";
+import {
+  buildFileUrl,
+  getJobStatus,
+  shouldUseOnDeviceEngine,
+} from "@/api/client";
 import { MusicFetcherNative } from "@/api/native-plugin";
 import { hapticError, hapticSuccess } from "@/lib/haptics";
 import { useAppStore } from "@/store/useAppStore";
-import type { JobStatus, LibraryTrack, QueueItem } from "@/types/music";
+import type {
+  JobStatus,
+  JobStatusResponse,
+  LibraryTrack,
+  QueueItem,
+} from "@/types/music";
 
 const ACTIVE_STATUSES = new Set<JobStatus>([
   "queued",
@@ -52,6 +61,7 @@ async function saveTrackToNativeStorage(
 }
 
 export function useJobPolling(): void {
+  const queryClient = useQueryClient();
   const queue = useAppStore((s) => s.queue);
   const backendUrl = useAppStore((s) => s.backendUrl);
   const executionMode = useAppStore((s) => s.executionMode);
@@ -59,48 +69,21 @@ export function useJobPolling(): void {
   const addLibraryTracks = useAppStore((s) => s.addLibraryTracks);
   const processedJobsRef = useRef<Set<string>>(new Set());
 
-  const activeItems = queue.filter(
-    (item) => ACTIVE_STATUSES.has(item.status) && Boolean(item.jobId)
-  );
-
-  const queries = useQueries({
-    queries: activeItems.map((item) => ({
-      queryKey: ["job-status", executionMode, backendUrl, item.jobId],
-      queryFn: () => getJobStatus(backendUrl, item.jobId),
-      refetchInterval: 1000,
-      retry: 1,
-    })),
-  });
-
-  useEffect(() => {
-    queries.forEach((query, index) => {
-      const queueItem: QueueItem | undefined = activeItems[index];
-      if (!queueItem) return;
-
-      if (query.isError) {
-        const message =
-          query.error instanceof Error
-            ? query.error.message
-            : "Connection lost while polling job";
-        updateQueueItem(queueItem.id, {
-          status: "failed",
-          error: message,
-        });
-        void hapticError();
-        return;
-      }
-
-      const data = query.data;
-      if (!data) return;
+  const handleJobUpdate = useCallback(
+    (queueItem: QueueItem, data: JobStatusResponse) => {
+      const nextProgress =
+        data.status === "queued"
+          ? data.progress
+          : Math.max(queueItem.progress, data.progress);
 
       if (
         data.status !== queueItem.status ||
-        data.progress !== queueItem.progress ||
+        nextProgress !== queueItem.progress ||
         (data.error ?? null) !== (queueItem.error ?? null)
       ) {
         updateQueueItem(queueItem.id, {
           status: data.status,
-          progress: data.progress,
+          progress: nextProgress,
           error: data.error ?? null,
         });
       }
@@ -119,6 +102,14 @@ export function useJobPolling(): void {
         !processedJobsRef.current.has(queueItem.jobId)
       ) {
         processedJobsRef.current.add(queueItem.jobId);
+        const totalSizeBytes = data.files.reduce(
+          (sum, f) => sum + (f.size_bytes || 0),
+          0
+        );
+        updateQueueItem(queueItem.id, {
+          sizeBytes: totalSizeBytes > 0 ? totalSizeBytes : undefined,
+          fileCount: data.files.length,
+        });
         void hapticSuccess();
 
         const finalize = async () => {
@@ -156,6 +147,12 @@ export function useJobPolling(): void {
                   title: file.title || queueItem.title,
                   artist: file.artist || queueItem.artist,
                   duration: file.duration || 0,
+                  collectionTitle,
+                  collectionType,
+                  collectionThumbnail,
+                  jobId: queueItem.jobId,
+                  lyrics: file.lyrics ?? null,
+                  thumbnail: file.thumbnail || queueItem.thumbnail,
                 }).catch(() => undefined);
               }
               const audioUrl = isLocalFile
@@ -195,6 +192,78 @@ export function useJobPolling(): void {
 
         void finalize();
       }
+    },
+    [backendUrl, updateQueueItem, addLibraryTracks]
+  );
+
+  const activeItems = queue.filter(
+    (item) => ACTIVE_STATUSES.has(item.status) && Boolean(item.jobId)
+  );
+
+  // Instant native progress push listener on Android On-Device mode
+  useEffect(() => {
+    if (!shouldUseOnDeviceEngine()) return;
+    let disposed = false;
+    let removeHandle: (() => void) | undefined;
+
+    void MusicFetcherNative.addListener("jobProgress", (data) => {
+      if (disposed || !data?.job_id) return;
+      queryClient.setQueryData(
+        ["job-status", executionMode, backendUrl, data.job_id],
+        data
+      );
+      const current = useAppStore
+        .getState()
+        .queue.find((q) => q.jobId === data.job_id);
+      if (current) {
+        handleJobUpdate(current, data);
+      }
+    }).then((handle) => {
+      if (disposed) {
+        void handle.remove();
+      } else {
+        removeHandle = () => {
+          void handle.remove();
+        };
+      }
     });
-  }, [queries, activeItems, backendUrl, updateQueueItem, addLibraryTracks]);
+
+    return () => {
+      disposed = true;
+      removeHandle?.();
+    };
+  }, [backendUrl, executionMode, handleJobUpdate, queryClient]);
+
+  const queries = useQueries({
+    queries: activeItems.map((item) => ({
+      queryKey: ["job-status", executionMode, backendUrl, item.jobId],
+      queryFn: () => getJobStatus(backendUrl, item.jobId),
+      refetchInterval: executionMode === "on-device" ? 300 : 250,
+      retry: 1,
+    })),
+  });
+
+  useEffect(() => {
+    queries.forEach((query, index) => {
+      const queueItem: QueueItem | undefined = activeItems[index];
+      if (!queueItem) return;
+
+      if (query.isError) {
+        const message =
+          query.error instanceof Error
+            ? query.error.message
+            : "Connection lost while polling job";
+        updateQueueItem(queueItem.id, {
+          status: "failed",
+          error: message,
+        });
+        void hapticError();
+        return;
+      }
+
+      if (query.data) {
+        handleJobUpdate(queueItem, query.data);
+      }
+    });
+  }, [queries, activeItems, handleJobUpdate, updateQueueItem]);
 }

@@ -86,7 +86,7 @@ describe("LibraryPage (Download History)", () => {
 
     // Single track appears directly with file size and duration
     expect(screen.getByRole("heading", { name: "Starboy" })).toBeInTheDocument();
-    expect(screen.getByText("The Weeknd · 5.0 MB")).toBeInTheDocument();
+    expect(screen.getByText("5.0 MB")).toBeInTheDocument();
     expect(screen.getByText("3:50")).toBeInTheDocument();
 
     // Open lyrics dialog for Starboy

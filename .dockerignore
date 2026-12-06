@@ -1,0 +1,12 @@
+.git
+app/node_modules
+app/dist
+app/android
+app/ios
+server/.venv
+server/__pycache__
+server/downloads
+**/__pycache__
+**/*.pyc
+.DS_Store
+stitch_music_fetcher_app_ui

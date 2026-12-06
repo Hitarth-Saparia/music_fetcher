@@ -223,14 +223,31 @@ export function SettingsPage() {
                     >
                       Backend server URL
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => void handleTestConnection()}
-                      disabled={testingHealth}
-                      className="font-label text-label-md text-surface-foreground/70 hover:text-surface-foreground underline-offset-2 hover:underline"
-                    >
-                      {testingHealth ? "Checking..." : "Test"}
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {!Capacitor.isNativePlatform() &&
+                        typeof window !== "undefined" &&
+                        /^https?:\/\//.test(window.location.origin) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void hapticLight();
+                              setBackendUrl(window.location.origin);
+                              toast.success("Set server URL to current host");
+                            }}
+                            className="font-label text-label-md text-surface-foreground/70 hover:text-surface-foreground underline-offset-2 hover:underline"
+                          >
+                            Use host
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => void handleTestConnection()}
+                        disabled={testingHealth}
+                        className="font-label text-label-md text-surface-foreground/70 hover:text-surface-foreground underline-offset-2 hover:underline"
+                      >
+                        {testingHealth ? "Checking..." : "Test"}
+                      </button>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 rounded-full glass-pill px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-ring">
                     <Server

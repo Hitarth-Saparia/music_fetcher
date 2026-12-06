@@ -54,8 +54,20 @@ export function getDefaultExecutionMode(): ExecutionMode {
 }
 
 export function getDefaultBackendUrl(): string {
-  if (Capacitor.getPlatform() === "android") {
-    return "http://10.0.2.2:8000";
+  if (Capacitor.isNativePlatform()) {
+    if (Capacitor.getPlatform() === "android") {
+      return "http://10.0.2.2:8000";
+    }
+    return "http://localhost:8000";
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    /^https?:\/\//.test(window.location.origin) &&
+    window.location.port !== "5173" &&
+    window.location.port !== "4173"
+  ) {
+    return window.location.origin;
   }
   return "http://localhost:8000";
 }
@@ -98,7 +110,9 @@ interface AppState {
   enqueueItem: (item: QueueItem) => void;
   updateQueueItem: (
     id: string,
-    patch: Partial<Pick<QueueItem, "status" | "progress" | "error" | "jobId">>
+    patch: Partial<
+      Pick<QueueItem, "status" | "progress" | "error" | "jobId" | "sizeBytes" | "fileCount">
+    >
   ) => void;
   removeQueueItem: (id: string) => void;
 

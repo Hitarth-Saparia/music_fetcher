@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/useAppStore";
 import type {
   AudioQuality,
   JobStatusResponse,
+  LinkContentType,
   ResolveResponse,
   TrackItem,
 } from "@/types/music";
@@ -84,6 +85,9 @@ export interface StartDownloadPayload {
   embed_art: boolean;
   item_ids?: string[];
   items?: TrackItem[];
+  collection_title?: string | null;
+  collection_type?: LinkContentType | "single";
+  collection_thumbnail?: string | null;
 }
 
 export async function startDownload(
@@ -93,7 +97,10 @@ export async function startDownload(
   if (shouldUseOnDeviceEngine()) {
     return MusicFetcherNative.startDownload(payload);
   }
-  const { items: _items, ...serverPayload } = payload;
+  const {
+    items: _items,
+    ...serverPayload
+  } = payload;
   return requestJson<{ job_id: string }>(baseUrl, "/download", {
     method: "POST",
     body: JSON.stringify(serverPayload),

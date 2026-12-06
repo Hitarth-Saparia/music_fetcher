@@ -145,8 +145,8 @@
     background-color: var(--mf-glass-bg);
     border: 1px solid var(--mf-glass-border);
     box-shadow: var(--mf-glass-shadow);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     transform: translateZ(0);
   }
 
@@ -154,16 +154,16 @@
     background-color: var(--mf-glass-bg);
     border: 1px solid var(--mf-glass-border);
     box-shadow: var(--mf-pill-shadow);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     transform: translateZ(0);
   }
 
   .glass-nav {
     background-color: var(--mf-glass-nav-bg);
     border-top: 1px solid var(--mf-glass-border);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     transform: translateZ(0);
   }
 

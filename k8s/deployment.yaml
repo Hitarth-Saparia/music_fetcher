@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: music-fetcher
+  namespace: music-fetcher
+  labels:
+    app.kubernetes.io/name: music-fetcher
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: music-fetcher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: music-fetcher
+    spec:
+      containers:
+        - name: music-fetcher
+          image: music-fetcher:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: MUSIC_FETCHER_OUTPUT_DIR
+              value: /data/music
+            - name: MUSIC_FETCHER_STATIC_DIR
+              value: /app/static
+          volumeMounts:
+            - name: downloads
+              mountPath: /data/music
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: downloads
+          persistentVolumeClaim:
+            claimName: music-fetcher-downloads

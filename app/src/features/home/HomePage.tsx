@@ -97,6 +97,9 @@ export function HomePage() {
         embed_art: embedArt,
         item_ids: single ? [single.id] : undefined,
         items: resolved.items,
+        collection_title: resolved.title,
+        collection_type: resolved.type,
+        collection_thumbnail: resolved.thumbnail,
       });
 
       enqueueItem({

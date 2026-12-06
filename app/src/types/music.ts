@@ -74,6 +74,8 @@ export interface QueueItem {
   status: JobStatus;
   progress: number;
   error?: string | null;
+  sizeBytes?: number;
+  fileCount?: number;
   createdAt: number;
 }
 
