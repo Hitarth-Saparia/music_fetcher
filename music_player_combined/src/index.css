@@ -1,0 +1,253 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+
+  /* Shared Fonts */
+  --mp-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mp-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --mf-font-sans: var(--mp-font-sans);
+  --mf-font-mono: var(--mp-font-mono);
+
+  /* Music Player UI Tokens */
+  --mp-bg: #FFFFFF;
+  --mp-bg-elevated: rgba(255, 255, 255, 0.78);
+  --mp-card: rgba(255, 255, 255, 0.60);
+  --mp-card-hover: rgba(255, 255, 255, 0.82);
+  --mp-text: #000000;
+  --mp-text-muted: #43474B;
+  --mp-accent: #38BDF8;
+  --mp-accent-strong: #0EA5E9;
+  --mp-accent-ink: #002B3D;
+  --mp-border: rgba(255, 255, 255, 0.40);
+  --mp-glass-nav: rgba(255, 255, 255, 0.60);
+  --mp-mini-bg: rgba(255, 255, 255, 0.78);
+
+  /* Music Fetcher UI Tokens */
+  --mf-sky-wave: #38BDF8;
+  --mf-sky-wave-start: #38BDF8;
+  --mf-sky-wave-end: #38BDF8;
+  --mf-sky-tint: #E0F2FE;
+  --mf-youtube-badge: #DC2626;
+  --mf-spotify-badge: #15803D;
+
+  --mf-primary: #000000;
+  --mf-on-primary: #FFFFFF;
+  --mf-primary-container: #38BDF8;
+  --mf-on-primary-container: #002B3D;
+  --mf-secondary: #456275;
+  --mf-on-secondary: #FFFFFF;
+  --mf-secondary-container: #E0F2FE;
+  --mf-on-secondary-container: #004C6C;
+  --mf-surface: #FFFFFF;
+  --mf-surface-navy: #0B1220;
+  --mf-on-surface: #000000;
+  --mf-surface-variant: #F1F4F8;
+  --mf-on-surface-variant: #43474B;
+  --mf-outline: #6F7880;
+  --mf-outline-variant: #DBE4EC;
+  --mf-error: #BA1A1A;
+  --mf-on-error: #FFFFFF;
+
+  --mf-gutter-xs: 4px;
+  --mf-gutter-sm: 8px;
+  --mf-gutter-md: 16px;
+  --mf-gutter-lg: 24px;
+  --mf-gutter-xl: 32px;
+  --mf-section: 40px;
+  --mf-page-margin: 24px;
+
+  --mf-radius-sm: 8px;
+  --mf-radius-default: 12px;
+  --mf-radius-md: 16px;
+  --mf-radius-lg: 20px;
+  --mf-radius-xl: 24px;
+  --mf-radius-full: 9999px;
+
+  --mf-glass-bg: rgba(255, 255, 255, 0.60);
+  --mf-glass-bg-strong: rgba(255, 255, 255, 0.78);
+  --mf-glass-nav-bg: rgba(255, 255, 255, 0.60);
+  --mf-glass-border: rgba(255, 255, 255, 0.40);
+  --mf-divider: rgba(0, 0, 0, 0.10);
+  --mf-progress-track: rgba(0, 0, 0, 0.10);
+  --mf-glass-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.08);
+  --mf-pill-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.08);
+  --mf-cover-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.18);
+  --mf-cta-shadow: 0 12px 36px -12px rgba(9, 9, 11, 0.35);
+
+  scroll-padding-bottom: calc(9.5rem + var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.dark {
+  color-scheme: dark;
+
+  --mp-bg: #0B1220;
+  --mp-bg-elevated: rgba(18, 27, 43, 0.84);
+  --mp-card: rgba(255, 255, 255, 0.10);
+  --mp-card-hover: rgba(255, 255, 255, 0.16);
+  --mp-text: #FFFFFF;
+  --mp-text-muted: #B8C4D4;
+  --mp-accent: #38BDF8;
+  --mp-accent-strong: #7DD3FC;
+  --mp-accent-ink: #061322;
+  --mp-border: rgba(255, 255, 255, 0.15);
+  --mp-glass-nav: rgba(11, 18, 32, 0.80);
+  --mp-mini-bg: rgba(18, 27, 43, 0.88);
+
+  --mf-primary: #FFFFFF;
+  --mf-on-primary: #000000;
+  --mf-primary-container: #0B1220;
+  --mf-on-primary-container: #38BDF8;
+  --mf-secondary: #A8C8E0;
+  --mf-on-secondary: #0B1220;
+  --mf-secondary-container: #13263A;
+  --mf-on-secondary-container: #E0F2FE;
+  --mf-surface: #0B1220;
+  --mf-surface-navy: #0B1220;
+  --mf-on-surface: #FFFFFF;
+  --mf-surface-variant: #121B2B;
+  --mf-on-surface-variant: #B8C4D4;
+  --mf-outline: #7A8699;
+  --mf-outline-variant: #263244;
+  --mf-error: #FFB4AB;
+  --mf-on-error: #690005;
+
+  --mf-glass-bg: rgba(255, 255, 255, 0.10);
+  --mf-glass-bg-strong: rgba(255, 255, 255, 0.16);
+  --mf-glass-nav-bg: rgba(11, 18, 32, 0.80);
+  --mf-glass-border: rgba(255, 255, 255, 0.15);
+  --mf-divider: rgba(255, 255, 255, 0.10);
+  --mf-progress-track: rgba(255, 255, 255, 0.12);
+  --mf-glass-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.50);
+  --mf-pill-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.35);
+  --mf-cover-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.55);
+  --mf-cta-shadow: 0 12px 36px -12px rgba(0, 0, 0, 0.55);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100dvh;
+    background-color: var(--mp-bg);
+    color: var(--mp-text);
+    font-family: var(--mp-font-sans);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+    touch-action: manipulation;
+  }
+
+  button,
+  [role="button"] {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+@layer components {
+  .mp-card {
+    background-color: var(--mp-card);
+    border: 1px solid var(--mp-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transform: translateZ(0);
+  }
+
+  .mp-elevated {
+    background-color: var(--mp-bg-elevated);
+    border: 1px solid var(--mp-border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transform: translateZ(0);
+  }
+
+  .mp-nav {
+    background-color: var(--mp-glass-nav);
+    border-top: 1px solid var(--mp-border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transform: translateZ(0);
+  }
+
+  .glass-surface {
+    background-color: var(--mf-glass-bg);
+    border: 1px solid var(--mf-glass-border);
+    box-shadow: var(--mf-glass-shadow);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transform: translateZ(0);
+  }
+
+  .glass-pill {
+    background-color: var(--mf-glass-bg);
+    border: 1px solid var(--mf-glass-border);
+    box-shadow: var(--mf-pill-shadow);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transform: translateZ(0);
+  }
+
+  .glass-nav {
+    background-color: var(--mf-glass-nav-bg);
+    border-top: 1px solid var(--mf-glass-border);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transform: translateZ(0);
+  }
+
+  .safe-top {
+    padding-top: max(1.25rem, var(--mp-safe-top, env(safe-area-inset-top, 0px)));
+  }
+
+  .safe-bottom {
+    padding-bottom: max(0.625rem, var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+/* Shimmer & Equalizer animations */
+@keyframes progressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-shimmer {
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-shimmer {
+    animation: progressShimmer 1.6s infinite linear;
+  }
+}
+
+@keyframes eqBounce1 {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes eqBounce2 {
+  0%, 100% { transform: scaleY(0.95); }
+  50% { transform: scaleY(0.28); }
+}
+@keyframes eqBounce3 {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(0.9); }
+}
+
+.eq-bar-1 {
+  transform-origin: bottom;
+  animation: eqBounce1 0.75s ease-in-out infinite;
+}
+.eq-bar-2 {
+  transform-origin: bottom;
+  animation: eqBounce2 0.65s ease-in-out infinite;
+}
+.eq-bar-3 {
+  transform-origin: bottom;
+  animation: eqBounce3 0.85s ease-in-out infinite;
+}

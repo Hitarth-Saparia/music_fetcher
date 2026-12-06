@@ -1,18 +1,10 @@
 # music_fetcher
 
-Cross-platform **YouTube** and **Spotify** audio downloader for **Android**, **iOS**, and **Web**. Extracts MP3 audio (128 / 192 / 320 kbps) with embedded ID3 tags, cover art, Spotify lyrics (`USLT` + `.lrc`), and file size/duration metadata — running either **standalone on Android** or as a **Docker / Kubernetes full-stack deployment** for all devices.
+Workspace organized into **3 standalone app folders**:
 
----
-
-## Features
-
-- **Cross-Device Support**:
-  - **Android APK (`arm64-v8a` / `armeabi-v7a`)**: Standalone on-device `yt-dlp` + `aria2c` (multi-connection segmented downloads) + `ffmpeg`, exporting directly to `Music/music_fetcher/<Song Name>.mp3` via `MediaStore`.
-  - **iOS / Web / Desktop (Docker & Kubernetes)**: Full-stack container serves both the REST API and the installable Mobile PWA (auto-connects to its own host URL; supports iOS Safari *Add to Home Screen* and direct MP3 file saving).
-- **Fast Multi-Connection Downloads**: Uses `aria2c` (`-x 8 -s 8`) + concurrent playlist workers (up to 4 tracks in parallel) + fast multi-threaded `ffmpeg` MP3 encoding + fast embed-first Spotify resolution.
-- **Spotify Lyrics & Clean Filenames**: Outputs `<Song Name>.mp3` (without random video IDs), fetches synced/plain lyrics via LRCLIB, embeds `USLT` ID3 lyrics, saves `.lrc` files, and includes an in-app Lyrics viewer.
-- **Download History & Sizes**: Shows audio file sizes and durations across Playlist Preview (estimated `~`), Queue (`Done`), and Download History (`Library`), with expandable Album/Playlist collection cards.
-- **CloudShader WebGL Backdrop**: Animated volumetric cloud sky in light and dark themes behind frosted-glass UI cards.
+1. **`music_fetcher/`** — **Downloader App** (`YouTube` & `Spotify` audio fetcher extracting MP3s at `128 / 192 / 320 kbps` with embedded ID3 tags, cover art, lyrics, FastAPI server, Docker, and Kubernetes support).
+2. **`music_player/`** — **Offline Player App** (companion Spotify-style offline player reading synced downloads via `MusicFetcherLibraryProvider` and `MediaStore` with automatic album & playlist grouping).
+3. **`music_player_combined/`** — **Combined App (`Music Player`)** combining both downloading (16-connection `aria2c` + `yt-dlp` + `ffmpeg`, saved strictly inside app-private storage) and full offline playback in a single Android/Web app.
 
 ---
 
@@ -20,92 +12,106 @@ Cross-platform **YouTube** and **Spotify** audio downloader for **Android**, **i
 
 ```text
 music_fetcher/
-├── Dockerfile                    # Full-stack multi-stage image (Vite PWA + FastAPI + aria2c + ffmpeg)
-├── docker-compose.yml            # Single-command Docker deployment on port 8000
-├── k8s/                          # Kubernetes manifests (Namespace, PVC, Deployment, Service, Ingress)
-├── app/                          # Vite + React + TypeScript + Tailwind + shadcn/ui + Capacitor app
-│   ├── components/ui/            # shadcn/ui primitives + CloudShader & GradientWave
-│   ├── public/                   # PWA manifest + app icons
-│   ├── src/                      # App screens, Zustand store, hooks, API bridge
-│   └── android/                  # Capacitor Android project + MusicFetcherPlugin.java
-├── server/                       # Python 3.11 FastAPI backend (yt-dlp + aria2c + mutagen)
-├── DESIGN_TOKENS.md              # Extracted Stitch design tokens
-└── stitch_music_fetcher_app_ui/  # Stitch UI reference exports
+├── music_fetcher/                    # App 1: Downloader (Vite + React + TS + Capacitor + Python FastAPI backend)
+│   ├── src/                          # Home, Playlist Preview, Queue, Library, Settings
+│   ├── components/                   # shadcn/ui primitives + CloudShader
+│   ├── android/                      # MusicFetcherPlugin & MusicFetcherLibraryProvider
+│   ├── server/                       # Python 3.11 FastAPI backend (yt-dlp + aria2c + mutagen)
+│   ├── k8s/                          # Kubernetes manifests
+│   ├── Dockerfile                    # Full-stack multi-stage image
+│   └── docker-compose.yml            # Single-command Docker deployment on port 8000
+├── music_player/                     # App 2: Offline Companion Music Player (Vite + React + TS + Capacitor)
+│   ├── src/                          # Home, Search, Library, Playlist, Settings, Mini & Now Playing UI
+│   └── android/                      # MusicPlayerPlugin & MusicPlaybackService
+├── music_player_combined/            # App 3: All-in-one Downloader + Offline Player
+│   ├── src/                          # Combined Home, Search, Library, Fetch, Preview, Queue, Settings
+│   ├── components/                   # shadcn/ui primitives
+│   └── android/                      # MusicPlayerPlugin + MusicFetcherPlugin (aria2c + in-app storage)
+├── README.md
+└── LICENSE
 ```
 
 ---
 
-## Run on Any Device via Docker (Recommended for iOS & Web)
+## Features
+
+### 1. Downloader (`music_fetcher/`)
+- **Android APK (`arm64-v8a` / `armeabi-v7a`)**: Standalone on-device `yt-dlp` + `ffmpeg`, exporting directly to `Music/music_fetcher/` with `playlist.json` manifests and `MusicFetcherLibraryProvider` sync.
+- **iOS / Web / Desktop (Docker & Kubernetes)**: Full-stack container serves both the FastAPI REST API (`aria2c` multi-connection downloads + `mutagen` ID3 tagging) and the installable Mobile PWA.
+- **Spotify Lyrics & Clean Filenames**: Fetches synced/plain lyrics via LRCLIB, embeds `USLT` tags, saves `.lrc` sidecars, and includes a track/album/playlist preview picker.
+
+### 2. Offline Player (`music_player/`)
+- **100% Offline & Mobile-Ready**: Background `MusicPlaybackService` with `AudioFocus`, lock-screen & notification `MediaStyle` controls.
+- **Automatic Album & Playlist Grouping**: Groups downloaded playlists (`playlist.json` / subfolders) and shared ID3 album tracks into Album & Playlist collections while keeping standalone singles separate.
+- **Library & Playback Controls**: Custom playlists, Liked Songs, shuffle, repeat (`off` / `all` / `one`), sleep timer, embedded cover art, and embedded `USLT` lyrics viewer behind an edge-to-edge `CloudShader` sky theme.
+
+### 3. Combined App (`music_player_combined/`)
+- **All-in-One Experience**: Downloads YouTube/Spotify tracks, albums, and playlists via a built-in `Fetch` tab and immediately syncs them into `Home`, `Search`, and `Your Library`.
+- **App-Private Storage**: Saves downloaded MP3s, lyrics, and manifests exclusively inside app-private storage (`files/music_library`) rather than public `Music/` / `Downloads/` folders.
+- **High-Speed Engine**: Uses 16-connection native `aria2c` (`-x 16 -s 16`) + pre-warmed `yt-dlp` & `ffmpeg` + IPv4 chunked transfers to match Wi-Fi/mobile bandwidth.
+
+---
+
+## Run Downloader Server via Docker (iOS / Web / Desktop)
 
 ```bash
+cd music_fetcher
 docker compose up -d --build
 ```
 
-Open `http://<your-computer-ip>:8000` on **iPhone/iPad (Safari -> Share -> Add to Home Screen)**, **Android**, or **Desktop**. The web app automatically points to the container origin, and downloaded MP3s persist in the `music_fetcher_data` volume.
+Open `http://<your-computer-ip>:8000` on **iPhone/iPad (Safari -> Share -> Add to Home Screen)**, **Android**, or **Desktop**.
 
----
-
-## Deploy on Kubernetes
+### Deploy on Kubernetes
 
 ```bash
-# Build the image (or push to your container registry and update k8s/deployment.yaml)
+cd music_fetcher
 docker build -t music-fetcher:latest .
-
-# Deploy Namespace, PVC, Deployment, Service, and Ingress
 kubectl apply -k k8s/
 kubectl -n music-fetcher get pods,svc
 ```
 
-Job metadata snapshots are persisted alongside downloaded files (`job.json` inside `MUSIC_FETCHER_OUTPUT_DIR`), and `nginx` Ingress timeouts are configured (`300s`) for large playlists.
-
 ---
 
-## Build Standalone Android APK
+## Build Standalone Android APKs
 
-**Prerequisites:** JDK 21 (recommended for Gradle 8.11.1), Android SDK, and Node.js.
+**Prerequisites:** JDK 21 (required for Gradle 8.11.1), Android SDK, and Node.js.
 
+### App 1: `music_fetcher`
 ```bash
-cd app
-npm install
-npm run build
-npx cap sync android
-cd android
-./gradlew assembleDebug
+cd music_fetcher
+npm install && npm run build && npx cap sync android
+cd android && ./gradlew assembleRelease assembleDebug
 ```
+Outputs: `music_fetcher/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk` (and `armeabi-v7a` / `debug/`).
 
-ABI-split outputs:
-- `app/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`
-- `app/android/app/build/outputs/apk/debug/app-armeabi-v7a-debug.apk`
-
-Install over ADB:
-
+### App 2: `music_player`
 ```bash
-adb install -r app/android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
+cd music_player
+npm install && npm run build && npx cap sync android
+cd android && ./gradlew assembleRelease assembleDebug
 ```
+Outputs: `music_player/android/app/build/outputs/apk/release/app-release.apk` (and `debug/app-debug.apk`).
 
----
-
-## Native iOS (Capacitor) Note
-
-To build a native iOS Xcode wrapper in addition to the Docker/K8s iOS PWA, install [CocoaPods](https://capacitorjs.com/docs/getting-started/environment-setup#homebrew) on macOS and run:
-
+### App 3: `music_player_combined`
 ```bash
-cd app
-npx cap add ios
-npx cap sync ios
-npx cap open ios
+cd music_player_combined
+npm install && npm run build && npx cap sync android
+cd android && ./gradlew assembleRelease assembleDebug
 ```
-
-Point **Settings -> Backend server URL** in the iOS app to your Docker or Kubernetes host URL (or `http://localhost:8000` in iOS Simulator).
+Outputs: `music_player_combined/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk` (and `armeabi-v7a` / `debug/`).
 
 ---
 
 ## Development & Tests
 
 ```bash
-# Frontend build + Vitest
-cd app && npm run build && npm test
+# App 1: music_fetcher frontend + FastAPI backend tests
+cd music_fetcher && npm run build && npm test
+cd music_fetcher/server && .venv/bin/python -m pytest -v
 
-# Backend tests
-cd server && .venv/bin/pytest -v
+# App 2: music_player frontend tests
+cd music_player && npm run build && npm test
+
+# App 3: music_player_combined frontend tests
+cd music_player_combined && npm run build && npm test
 ```

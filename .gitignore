@@ -3,24 +3,23 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
-server/downloads/
+music_fetcher/server/downloads/
 
-# Node / Vite / Capacitor
-app/node_modules/
-app/dist/
-music_player/node_modules/
-music_player/dist/
+# Node / Vite / Capacitor (all 3 apps)
+*/node_modules/
+*/dist/
 *.tsbuildinfo
-app/android/.gradle/
-app/android/build/
-app/android/app/build/
-app/android/local.properties
-music_player/android/.gradle/
-music_player/android/build/
-music_player/android/app/build/
-music_player/android/local.properties
-music_player/android/app/src/main/assets/public/
-music_player/android/app/src/main/assets/capacitor.config.json
-music_player/android/capacitor-cordova-android-plugins/
-app/ios/App/Pods/
+
+# Android build outputs & Capacitor generated assets (all 3 apps)
+*/android/.gradle/
+*/android/build/
+*/android/app/build/
+*/android/local.properties
+*/android/app/src/main/assets/public/
+*/android/app/src/main/assets/capacitor.config.json
+*/android/capacitor-cordova-android-plugins/
+
+# iOS Pods
+*/ios/App/Pods/
+
 .DS_Store

@@ -1,9 +1,12 @@
 # Stage 1: Build mobile-ready React/Vite PWA frontend
 FROM node:22-alpine AS web-builder
 WORKDIR /web
-COPY app/package*.json ./
+COPY package*.json ./
 RUN npm ci
-COPY app/ ./
+COPY index.html postcss.config.js tailwind.config.ts tsconfig.json vite.config.ts capacitor.config.ts components.json ./
+COPY src/ ./src/
+COPY components/ ./components/
+COPY public/ ./public/
 RUN npm run build
 
 # Stage 2: FastAPI backend + yt-dlp + aria2c + ffmpeg serving API & PWA
