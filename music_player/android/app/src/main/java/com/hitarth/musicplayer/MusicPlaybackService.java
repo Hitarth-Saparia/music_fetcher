@@ -83,8 +83,6 @@ public class MusicPlaybackService extends Service {
 
     private static volatile Callback callback;
     private static volatile boolean serviceRunning = false;
-    private static volatile boolean uiForeground = true;
-    private static volatile MusicPlaybackService activeInstance = null;
     private static final List<QueueTrack> sharedQueue = new ArrayList<>();
     private static volatile int sharedQueueIndex = -1;
     private static volatile String sharedRepeatMode = "off";
@@ -95,14 +93,6 @@ public class MusicPlaybackService extends Service {
 
     public static boolean isServiceRunning() {
         return serviceRunning;
-    }
-
-    public static void setUiForeground(boolean foreground) {
-        uiForeground = foreground;
-        MusicPlaybackService instance = activeInstance;
-        if (instance != null) {
-            instance.onUiForegroundChanged(foreground);
-        }
     }
 
     public static void setSharedQueue(String queueJson, int currentIndex, String rep) {
@@ -181,70 +171,34 @@ public class MusicPlaybackService extends Service {
     private final Runnable progressTicker = new Runnable() {
         @Override
         public void run() {
-            if (!uiForeground || mediaPlayer == null || !isPrepared || !playWhenReady) {
-                return;
-            }
-            try {
-                if (mediaPlayer.isPlaying()) {
-                    double pos = mediaPlayer.getCurrentPosition() / 1000.0;
-                    double dur = Math.max(currentDurationSec, mediaPlayer.getDuration() / 1000.0);
-                    Callback cb = callback;
-                    if (cb != null) {
-                        cb.onProgress(pos, dur, currentTrackId);
-                    }
-                    handler.postDelayed(this, 1000);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-    };
-
-    private void syncProgressTicker() {
-        if (handler == null) return;
-        handler.removeCallbacks(progressTicker);
-        if (!uiForeground || mediaPlayer == null || !isPrepared || !playWhenReady) {
-            return;
-        }
-        try {
-            if (mediaPlayer.isPlaying()) {
-                handler.post(progressTicker);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void onUiForegroundChanged(boolean foreground) {
-        if (handler == null) return;
-        handler.post(() -> {
-            if (!foreground) {
-                handler.removeCallbacks(progressTicker);
-                return;
-            }
             if (mediaPlayer != null && isPrepared) {
                 try {
-                    boolean playing = mediaPlayer.isPlaying();
-                    double pos = mediaPlayer.getCurrentPosition() / 1000.0;
-                    double dur = Math.max(currentDurationSec, mediaPlayer.getDuration() / 1000.0);
-                    Callback cb = callback;
-                    if (cb != null) {
-                        cb.onStateChanged(playing, pos, dur, currentTrackId);
+                    if (mediaPlayer.isPlaying()) {
+                        double pos = mediaPlayer.getCurrentPosition() / 1000.0;
+                        double dur = Math.max(currentDurationSec, mediaPlayer.getDuration() / 1000.0);
+                        Callback cb = callback;
+                        if (cb != null) {
+                            cb.onProgress(pos, dur, currentTrackId);
+                        }
+                        handler.postDelayed(this, 450);
+                        return;
                     }
                 } catch (Exception ignored) {
                 }
             }
-            syncProgressTicker();
-        });
-    }
+            handler.postDelayed(this, 600);
+        }
+    };
 
     @Override
     public void onCreate() {
         super.onCreate();
-        activeInstance = this;
         serviceRunning = true;
         handler = new Handler(Looper.getMainLooper());
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         createNotificationChannel();
         initMediaSession();
+        handler.post(progressTicker);
     }
 
     private void createNotificationChannel() {
@@ -447,7 +401,6 @@ public class MusicPlaybackService extends Service {
                 if (playWhenReady) {
                     mp.start();
                 }
-                syncProgressTicker();
                 updateSessionAndNotification(playWhenReady);
                 Callback cb = callback;
                 if (cb != null) {
@@ -460,7 +413,6 @@ public class MusicPlaybackService extends Service {
                 isPrepared = false;
                 playWhenReady = false;
                 updateSessionAndNotification(false);
-                syncProgressTicker();
                 Callback cb = callback;
                 if (cb != null) {
                     cb.onStateChanged(false, 0, currentDurationSec, currentTrackId);
@@ -600,7 +552,6 @@ public class MusicPlaybackService extends Service {
 
     private void pausePlayback() {
         playWhenReady = false;
-        syncProgressTicker();
         if (mediaPlayer != null && isPrepared) {
             try {
                 if (mediaPlayer.isPlaying()) {
@@ -624,7 +575,6 @@ public class MusicPlaybackService extends Service {
                 if (!mediaPlayer.isPlaying()) {
                     mediaPlayer.start();
                 }
-                syncProgressTicker();
                 double pos = mediaPlayer.getCurrentPosition() / 1000.0;
                 updateSessionAndNotification(true);
                 if (callback != null) {
@@ -777,8 +727,6 @@ public class MusicPlaybackService extends Service {
     }
 
     private void releasePlayer() {
-        if (handler != null) handler.removeCallbacks(progressTicker);
-        isPrepared = false;
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
@@ -797,7 +745,6 @@ public class MusicPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
-        if (activeInstance == this) activeInstance = null;
         serviceRunning = false;
         if (handler != null) handler.removeCallbacksAndMessages(null);
         releasePlayer();

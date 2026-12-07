@@ -25,7 +25,7 @@ void main() {
 `;
 
 const FRAG = `
-precision mediump float;
+precision highp float;
 
 varying vec2 v_uv;
 
@@ -39,7 +39,7 @@ uniform vec3 u_skyBottom;
 const mat2 R = mat2(0.80, 0.60, -0.60, 0.80);
 
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 4375.5453);
+  return fract(sin(dot(p, vec2(41.31, 289.17))) * 26737.367);
 }
 
 float vnoise(vec2 p) {
@@ -252,7 +252,6 @@ export const CloudShader = ({
     ignoreReducedMotion,
     onError,
     dirty: true,
-    wake: undefined as (() => void) | undefined,
   });
 
   paramsRef.current = {
@@ -264,9 +263,7 @@ export const CloudShader = ({
     ignoreReducedMotion,
     onError,
     dirty: true,
-    wake: paramsRef.current.wake,
   };
-  paramsRef.current.wake?.();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -282,7 +279,7 @@ export const CloudShader = ({
       alpha: false,
       antialias: false,
       premultipliedAlpha: false,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
     });
     if (!gl) {
       canvas.removeEventListener("webglcontextlost", handleContextLost);
@@ -335,19 +332,17 @@ export const CloudShader = ({
     };
 
     let frame = 0;
-    let timer = 0;
     let running = true;
-    const FRAME_INTERVAL_MS = 100;
     const reduceMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
 
     const resize = () => {
-      const rawDpr = Math.min(window.devicePixelRatio || 1, 1);
+      const rawDpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const cssPixels = Math.max(1, width * height);
-      const maxPixels = 120_000;
+      const maxPixels = 550_000;
       const scale =
         cssPixels * rawDpr * rawDpr > maxPixels
           ? Math.sqrt(maxPixels / cssPixels)
@@ -361,28 +356,21 @@ export const CloudShader = ({
       gl.viewport(0, 0, w, h);
       gl.uniform2f(loc.res, w, h);
       paramsRef.current.dirty = true;
-      scheduleNow();
     };
+
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    resize();
 
     let last = performance.now();
     let elapsed = 0;
-
-    const scheduleNow = () => {
-      if (!running || document.hidden || frame !== 0) return;
-      if (timer !== 0) {
-        window.clearTimeout(timer);
-        timer = 0;
-      }
-      frame = requestAnimationFrame(draw);
-    };
-
     const draw = (now: number) => {
-      frame = 0;
       if (!running || document.hidden) {
+        frame = 0;
         return;
       }
       const p = paramsRef.current;
-      const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       const animating = p.speed > 0 && (!reduceMotion || p.ignoreReducedMotion);
       if (animating) {
@@ -391,7 +379,7 @@ export const CloudShader = ({
       if (animating || p.dirty) {
         p.dirty = false;
         gl.uniform1f(loc.time, elapsed);
-        gl.uniform1f(loc.count, Math.min(4, Math.max(1, p.count)));
+        gl.uniform1f(loc.count, Math.min(6, Math.max(1, p.count)));
         gl.uniform3f(loc.cloud, p.cloudRgb[0], p.cloudRgb[1], p.cloudRgb[2]);
         gl.uniform3f(loc.skyTop, p.skyTopRgb[0], p.skyTopRgb[1], p.skyTopRgb[2]);
         gl.uniform3f(
@@ -402,53 +390,25 @@ export const CloudShader = ({
         );
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      if (animating && running && !document.hidden) {
-        timer = window.setTimeout(() => {
-          timer = 0;
-          if (running && !document.hidden && frame === 0) {
-            frame = requestAnimationFrame(draw);
-          }
-        }, FRAME_INTERVAL_MS);
-      }
+      frame = requestAnimationFrame(draw);
     };
 
-    paramsRef.current.wake = scheduleNow;
-
-    const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
-    resize();
-
     const onVisibility = () => {
-      if (document.hidden) {
-        if (timer !== 0) {
-          window.clearTimeout(timer);
-          timer = 0;
-        }
-        if (frame !== 0) {
-          cancelAnimationFrame(frame);
-          frame = 0;
-        }
-        return;
-      }
-      if (running) {
+      if (!document.hidden && running && frame === 0) {
         last = performance.now();
         paramsRef.current.dirty = true;
-        scheduleNow();
+        frame = requestAnimationFrame(draw);
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
 
     if (!document.hidden) {
-      scheduleNow();
+      frame = requestAnimationFrame(draw);
     }
 
     return () => {
       running = false;
-      paramsRef.current.wake = undefined;
       document.removeEventListener("visibilitychange", onVisibility);
-      if (timer !== 0) {
-        window.clearTimeout(timer);
-      }
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", handleContextLost);

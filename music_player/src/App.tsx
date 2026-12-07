@@ -126,6 +126,8 @@ function ThemedToaster() {
           background: "var(--mp-bg-elevated)",
           color: "var(--mp-text)",
           border: "1px solid var(--mp-border)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
           padding: "10px 14px",
         },
       }}

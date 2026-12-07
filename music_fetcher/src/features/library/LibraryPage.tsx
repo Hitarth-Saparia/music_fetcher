@@ -653,7 +653,7 @@ export function LibraryPage() {
           role="dialog"
           aria-modal="true"
           aria-label={`Lyrics for ${lyricsTrack.title}`}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4"
           onClick={() => setLyricsTrack(null)}
         >
           <div

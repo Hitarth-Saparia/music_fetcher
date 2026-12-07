@@ -238,7 +238,7 @@ export function useJobPolling(): void {
     queries: activeItems.map((item) => ({
       queryKey: ["job-status", executionMode, backendUrl, item.jobId],
       queryFn: () => getJobStatus(backendUrl, item.jobId),
-      refetchInterval: executionMode === "on-device" ? 1200 : 800,
+      refetchInterval: executionMode === "on-device" ? 300 : 250,
       retry: 1,
     })),
   });

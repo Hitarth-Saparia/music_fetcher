@@ -1,6 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from "react";
-import { App as CapApp } from "@capacitor/app";
-import { Capacitor } from "@capacitor/core";
+import { Component, type ErrorInfo, type ReactNode, useState } from "react";
 import { CloudShader } from "@/components/CloudShader";
 import { usePlayerStore } from "@/store/usePlayerStore";
 
@@ -22,37 +20,6 @@ export function PlayerBackdrop() {
   const theme = usePlayerStore((s) => s.theme);
   const useCloudBackdrop = usePlayerStore((s) => s.useCloudBackdrop);
   const [shaderOk, setShaderOk] = useState(true);
-  const [isForeground, setIsForeground] = useState(() =>
-    typeof document !== "undefined" ? document.visibilityState !== "hidden" : true
-  );
-
-  useEffect(() => {
-    if (!useCloudBackdrop) return;
-    const onVisibility = () => {
-      setIsForeground(document.visibilityState !== "hidden");
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-
-    let disposed = false;
-    let removeApp: (() => void) | undefined;
-    if (Capacitor.isNativePlatform()) {
-      void CapApp.addListener("appStateChange", ({ isActive }) => {
-        if (!disposed) setIsForeground(isActive);
-      }).then((h) => {
-        if (disposed) {
-          void h.remove();
-        } else {
-          removeApp = () => void h.remove();
-        }
-      });
-    }
-
-    return () => {
-      disposed = true;
-      document.removeEventListener("visibilitychange", onVisibility);
-      removeApp?.();
-    };
-  }, [useCloudBackdrop]);
 
   const staticGradient = (
     <div
@@ -77,11 +44,12 @@ export function PlayerBackdrop() {
       <WebGLGuard fallback={staticGradient}>
         <CloudShader
           className="h-full w-full"
-          speed={isForeground ? 0.9 : 0}
-          count={4}
+          speed={1.35}
+          count={6}
           cloudColor={theme === "dark" ? "#78bef5" : "#fbf8f2"}
           skyTopColor={theme === "dark" ? "#060c18" : "#3876ba"}
           skyBottomColor={theme === "dark" ? "#11284a" : "#8cbfe8"}
+          ignoreReducedMotion
           onError={() => setShaderOk(false)}
         />
       </WebGLGuard>

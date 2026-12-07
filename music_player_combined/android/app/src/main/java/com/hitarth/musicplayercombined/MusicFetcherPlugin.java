@@ -100,6 +100,14 @@ public class MusicFetcherPlugin extends Plugin {
             sAppContext = getContext().getApplicationContext();
         }
         activePlugin = this;
+        // Pre-warm Python, yt-dlp, FFmpeg, and keep extractor fresh asynchronously at startup
+        executor.execute(() -> {
+            try {
+                ensureInitialized();
+                ensureYtDlpUpdatedOnce();
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     @Override
@@ -1171,8 +1179,7 @@ public class MusicFetcherPlugin extends Plugin {
             String formatExpr,
             String playerClients,
             boolean forceIpv4,
-            boolean allowAria2c,
-            int ffmpegThreads
+            boolean allowAria2c
     ) {
         YoutubeDLRequest req = new YoutubeDLRequest(targetQuery);
         req.addOption("-f", formatExpr);
@@ -1191,14 +1198,13 @@ public class MusicFetcherPlugin extends Plugin {
         req.addOption("--newline");
         req.addOption("--no-warnings");
         req.addOption("--no-mtime");
-        req.addOption("-N", "2");
+        req.addOption("-N", "4");
         req.addOption("--http-chunk-size", "10485760");
         req.addOption("--buffer-size", "256K");
         req.addOption("--socket-timeout", "10");
         req.addOption("--retries", "2");
         req.addOption("--fragment-retries", "2");
-        int safeThreads = Math.max(1, Math.min(2, ffmpegThreads));
-        req.addOption("--postprocessor-args", "ExtractAudio:-threads " + safeThreads + " -compression_level 5");
+        req.addOption("--postprocessor-args", "ExtractAudio:-threads 0 -compression_level 9");
         if (allowAria2c && aria2cReady) {
             req.addOption("--downloader", "default:aria2c");
             req.addOption("--downloader", "dash:native");
@@ -1346,7 +1352,6 @@ public class MusicFetcherPlugin extends Plugin {
     ) {
         try {
             ensureInitialized();
-            executor.execute(this::ensureYtDlpUpdatedOnce);
             state.status = "downloading";
             state.progress = 8;
             emitJobProgress(state, true);
@@ -1403,8 +1408,7 @@ public class MusicFetcherPlugin extends Plugin {
             final Object fileLock = new Object();
             final AtomicReference<Throwable> lastTrackError = new AtomicReference<>();
 
-            final int workerCount = Math.min(2, totalTargets);
-            final int ffmpegThreads = workerCount > 1 ? 1 : 2;
+            int workerCount = Math.min(4, totalTargets);
             ExecutorService workerPool = Executors.newFixedThreadPool(workerCount);
             List<Future<?>> futures = new ArrayList<>();
 
@@ -1442,7 +1446,7 @@ public class MusicFetcherPlugin extends Plugin {
                             String primaryClients = preferFallbackClient ? "web_safari,mweb" : "android_vr,tv";
                             YoutubeDLRequest primaryReq = buildAudioRequest(
                                     targetQuery, quality, embedArt, outputTemplate,
-                                    "bestaudio[ext=m4a]/bestaudio/best", primaryClients, false, false, ffmpegThreads
+                                    "bestaudio[ext=m4a]/bestaudio/best", primaryClients, false, false
                             );
 
                             try {
@@ -1461,8 +1465,7 @@ public class MusicFetcherPlugin extends Plugin {
                                         "bestaudio[ext=m4a]/bestaudio/best",
                                         preferFallbackClient ? "android_vr,tv" : "web_safari,mweb",
                                         false,
-                                        false,
-                                        ffmpegThreads
+                                        false
                                 );
                                 try {
                                     executeWithProgress(fallbackReq1, processId + "-r1", state, idx, item.duration, trackProgress);
@@ -1475,7 +1478,7 @@ public class MusicFetcherPlugin extends Plugin {
                                     cleanTempPartials(stageDir);
                                     YoutubeDLRequest fallbackReq2 = buildAudioRequest(
                                             targetQuery, quality, embedArt, outputTemplate,
-                                            "bestaudio/best", "tv,web_embedded", false, false, ffmpegThreads
+                                            "bestaudio/best", "tv,web_embedded", false, false
                                     );
                                     executeWithProgress(fallbackReq2, processId + "-r2", state, idx, item.duration, trackProgress);
                                 }

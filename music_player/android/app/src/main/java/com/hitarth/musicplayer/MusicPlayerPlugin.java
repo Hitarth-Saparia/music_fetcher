@@ -70,19 +70,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
     public void load() {
         super.load();
         MusicPlaybackService.setCallback(this);
-        MusicPlaybackService.setUiForeground(true);
-    }
-
-    @Override
-    protected void handleOnPause() {
-        MusicPlaybackService.setUiForeground(false);
-        super.handleOnPause();
-    }
-
-    @Override
-    protected void handleOnResume() {
-        super.handleOnResume();
-        MusicPlaybackService.setUiForeground(true);
     }
 
     @Override
