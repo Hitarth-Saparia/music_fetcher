@@ -65,25 +65,16 @@
   .mp-card {
     background-color: var(--mp-card);
     border: 1px solid var(--mp-border);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    transform: translateZ(0);
   }
 
   .mp-elevated {
     background-color: var(--mp-bg-elevated);
     border: 1px solid var(--mp-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transform: translateZ(0);
   }
 
   .mp-nav {
     background-color: var(--mp-glass-nav);
     border-top: 1px solid var(--mp-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transform: translateZ(0);
   }
 
   .safe-top {

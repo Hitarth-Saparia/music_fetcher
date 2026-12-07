@@ -30,11 +30,13 @@ export function SettingsPage() {
   const defaultQuality = useAppStore((s) => s.defaultQuality);
   const saveLocation = useAppStore((s) => s.saveLocation);
   const theme = useAppStore((s) => s.theme);
+  const useCloudBackdrop = useAppStore((s) => s.useCloudBackdrop);
   const setExecutionMode = useAppStore((s) => s.setExecutionMode);
   const setBackendUrl = useAppStore((s) => s.setBackendUrl);
   const setDefaultQuality = useAppStore((s) => s.setDefaultQuality);
   const setSaveLocation = useAppStore((s) => s.setSaveLocation);
   const setTheme = useAppStore((s) => s.setTheme);
+  const setUseCloudBackdrop = useAppStore((s) => s.setUseCloudBackdrop);
 
   const [editingLocation, setEditingLocation] = useState(false);
   const [locationDraft, setLocationDraft] = useState(saveLocation);
@@ -396,6 +398,28 @@ export function SettingsPage() {
                 </button>
               </div>
             </div>
+
+            <div className="h-px w-full bg-[var(--mf-divider)]" />
+
+            <label className="flex items-center justify-between gap-4 cursor-pointer">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-label text-label-lg text-surface-foreground">
+                  Moving cloud sky
+                </span>
+                <span className="font-body text-body-sm text-surface-foreground/65 dark:text-surface-on-variant">
+                  Low-power live clouds (off saves battery)
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={useCloudBackdrop}
+                onChange={(e) => {
+                  void hapticLight();
+                  setUseCloudBackdrop(e.target.checked);
+                }}
+                className="h-4 w-4 accent-[var(--mf-sky-wave)]"
+              />
+            </label>
           </article>
         </section>
 

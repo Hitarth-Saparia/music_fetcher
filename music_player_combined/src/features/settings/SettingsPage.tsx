@@ -283,7 +283,7 @@ export function SettingsPage() {
             <div>
               <p className="text-sm text-ink">Moving Cloud Background</p>
               <p className="text-xs text-inkMuted">
-                Smooth 60 FPS WebGL sky backdrop
+                Low-power live sky clouds (off saves battery)
               </p>
             </div>
             <input

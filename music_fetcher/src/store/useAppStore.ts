@@ -88,6 +88,7 @@ interface PlayerState {
 
 interface AppState {
   theme: ThemeMode;
+  useCloudBackdrop: boolean;
   executionMode: ExecutionMode;
   backendUrl: string;
   defaultQuality: AudioQuality;
@@ -100,6 +101,7 @@ interface AppState {
   player: PlayerState;
 
   setTheme: (theme: ThemeMode) => void;
+  setUseCloudBackdrop: (enabled: boolean) => void;
   setExecutionMode: (mode: ExecutionMode) => void;
   setBackendUrl: (url: string) => void;
   setDefaultQuality: (quality: AudioQuality) => void;
@@ -133,6 +135,7 @@ export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       theme: "light",
+      useCloudBackdrop: false,
       executionMode: getDefaultExecutionMode(),
       backendUrl: getDefaultBackendUrl(),
       defaultQuality: "320",
@@ -150,6 +153,7 @@ export const useAppStore = create<AppState>()(
       },
 
       setTheme: (theme) => set({ theme }),
+      setUseCloudBackdrop: (useCloudBackdrop) => set({ useCloudBackdrop }),
       setExecutionMode: (executionMode) => set({ executionMode }),
       setBackendUrl: (backendUrl) => set({ backendUrl }),
       setDefaultQuality: (defaultQuality) => set({ defaultQuality }),
@@ -245,24 +249,32 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "music_fetcher_store",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => safeStorage),
       migrate: (persistedState: unknown, version: number) => {
         const state = (persistedState ?? {}) as Partial<AppState>;
+        let next = state;
         if (version < 2) {
-          return {
-            ...state,
+          next = {
+            ...next,
             executionMode: getDefaultExecutionMode(),
             saveLocation:
               Capacitor.getPlatform() === "android"
                 ? "Music/music_fetcher"
-                : state.saveLocation ?? "~/Music/music_fetcher",
+                : next.saveLocation ?? "~/Music/music_fetcher",
           };
         }
-        return state;
+        if (version < 3) {
+          next = {
+            ...next,
+            useCloudBackdrop: false,
+          };
+        }
+        return next;
       },
       partialize: (state) => ({
         theme: state.theme,
+        useCloudBackdrop: state.useCloudBackdrop,
         executionMode: state.executionMode,
         backendUrl: state.backendUrl,
         defaultQuality: state.defaultQuality,

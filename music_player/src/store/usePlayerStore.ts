@@ -108,7 +108,7 @@ export const usePlayerStore = create<PlayerStore>()(
   persist(
     (set, get) => ({
       theme: "dark",
-      useCloudBackdrop: true,
+      useCloudBackdrop: false,
       includeAllDeviceAudio: false,
       serverUrl: "",
       isSyncing: false,
@@ -720,6 +720,17 @@ export const usePlayerStore = create<PlayerStore>()(
     }),
     {
       name: "music_player_state_v1",
+      version: 2,
+      migrate: (persistedState: unknown, version: number) => {
+        const state = (persistedState ?? {}) as Partial<PlayerStore>;
+        if (version < 2) {
+          return {
+            ...state,
+            useCloudBackdrop: false,
+          };
+        }
+        return state;
+      },
       partialize: (state) => ({
         theme: state.theme,
         useCloudBackdrop: state.useCloudBackdrop,

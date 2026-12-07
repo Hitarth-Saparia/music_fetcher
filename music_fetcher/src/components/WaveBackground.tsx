@@ -53,6 +53,7 @@ function DriftingCloudFallback({ paused }: { paused: boolean }) {
 
 export function WaveBackground() {
   const theme = useAppStore((s) => s.theme);
+  const useCloudBackdrop = useAppStore((s) => s.useCloudBackdrop);
   const { isForeground, webglSupported } = useWaveRuntime();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [webglHealthy, setWebglHealthy] = useState(true);
@@ -86,7 +87,15 @@ export function WaveBackground() {
     return () => window.clearTimeout(timer);
   }, [webglSupported]);
 
-  const fallback = (
+  const staticFallback = (
+    <div
+      aria-hidden="true"
+      data-testid="wave-fallback"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden wave-fallback-bg"
+    />
+  );
+
+  const animatedFallback = (
     <div
       aria-hidden="true"
       data-testid="wave-fallback"
@@ -96,8 +105,12 @@ export function WaveBackground() {
     </div>
   );
 
+  if (!useCloudBackdrop) {
+    return staticFallback;
+  }
+
   if (!webglSupported || !webglHealthy) {
-    return fallback;
+    return animatedFallback;
   }
 
   return (
@@ -108,15 +121,14 @@ export function WaveBackground() {
       data-playing={String(isForeground && webglSupported)}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden wave-fallback-bg"
     >
-      <WebGLBoundary fallback={fallback}>
+      <WebGLBoundary fallback={animatedFallback}>
         <CloudShader
           className="h-full w-full"
-          speed={isForeground ? 1.35 : 0}
-          count={6}
+          speed={isForeground ? 0.9 : 0}
+          count={4}
           cloudColor={cloudColors.cloudColor}
           skyTopColor={cloudColors.skyTopColor}
           skyBottomColor={cloudColors.skyBottomColor}
-          ignoreReducedMotion
           onError={() => setWebglHealthy(false)}
         />
       </WebGLBoundary>
