@@ -70,23 +70,17 @@ export function QueuePage() {
   };
 
   return (
-    <AppShell>
+    <AppShell title="Queue">
       <motion.main
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-        className="flex-1 flex flex-col px-page-margin pt-4 pb-8 gap-gutter-md max-w-md w-full mx-auto"
+        className="flex-1 flex flex-col px-page-margin pt-2 pb-8 gap-gutter-md max-w-md w-full mx-auto"
       >
-        {/* Page Title */}
         <section className="flex items-center justify-between gap-2 pb-1">
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="font-display text-display-lg-mobile text-surface-foreground">
-              Queue
-            </h1>
-            <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
-              {queue.length} {queue.length === 1 ? "item" : "items"}
-            </span>
-          </div>
+          <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant tabular-nums">
+            {queue.length} {queue.length === 1 ? "item" : "items"} in download queue
+          </span>
           <Link
             to="/fetch"
             className="rounded-full glass-pill px-3.5 py-1.5 font-label text-label-md text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/20"

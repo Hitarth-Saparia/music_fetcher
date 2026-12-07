@@ -75,6 +75,10 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
     @Override
     public void handleOnDestroy() {
         MusicPlaybackService.setCallback(null);
+        boolean changingConfig = getActivity() != null && getActivity().isChangingConfigurations();
+        if (!changingConfig && MusicPlaybackService.isServiceRunning()) {
+            sendServiceAction(MusicPlaybackService.ACTION_STOP);
+        }
         executor.shutdownNow();
         super.handleOnDestroy();
     }

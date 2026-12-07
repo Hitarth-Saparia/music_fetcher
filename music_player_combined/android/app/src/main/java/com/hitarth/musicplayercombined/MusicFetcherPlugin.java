@@ -1,8 +1,11 @@
 package com.hitarth.musicplayercombined;
 
+import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
@@ -10,6 +13,9 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
+
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -73,18 +79,25 @@ public class MusicFetcherPlugin extends Plugin {
             "open.spotify.com"
     ));
 
-    private final ExecutorService executor = Executors.newCachedThreadPool();
-    private final ConcurrentHashMap<String, JobState> jobs = new ConcurrentHashMap<>();
-    private final Object initLock = new Object();
-    private final Object updateLock = new Object();
-    private volatile boolean initialized = false;
-    private volatile boolean aria2cReady = false;
-    private volatile boolean updatedThisSession = false;
-    private volatile boolean preferFallbackClient = false;
+    private static final ExecutorService executor = Executors.newCachedThreadPool();
+    private static final ConcurrentHashMap<String, JobState> jobs = new ConcurrentHashMap<>();
+    private static final Object initLock = new Object();
+    private static final Object updateLock = new Object();
+    private static volatile boolean initialized = false;
+    private static volatile boolean aria2cReady = false;
+    private static volatile boolean updatedThisSession = false;
+    private static volatile boolean preferFallbackClient = false;
+    private static volatile Context sAppContext = null;
+    private static volatile MusicFetcherPlugin activePlugin = null;
+    private static volatile boolean requestedNotificationPerm = false;
 
     @Override
     public void load() {
         super.load();
+        if (getContext() != null) {
+            sAppContext = getContext().getApplicationContext();
+        }
+        activePlugin = this;
         // Pre-warm Python, yt-dlp, FFmpeg, and aria2c in background so downloads start immediately
         executor.execute(() -> {
             try {
@@ -92,6 +105,24 @@ public class MusicFetcherPlugin extends Plugin {
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (activePlugin == this) {
+            activePlugin = null;
+        }
+        super.handleOnDestroy();
+    }
+
+    private Context getAppContext() {
+        if (sAppContext != null) {
+            return sAppContext;
+        }
+        if (getContext() != null) {
+            sAppContext = getContext().getApplicationContext();
+        }
+        return sAppContext;
     }
 
     private static class TrackMeta {
@@ -166,7 +197,7 @@ public class MusicFetcherPlugin extends Plugin {
     }
 
     private File getPrivateLibraryDir() {
-        return new File(getContext().getFilesDir(), "music_library");
+        return new File(getAppContext().getFilesDir(), "music_library");
     }
 
     private JSObject toJobJSObject(JobState state) {
@@ -200,9 +231,23 @@ public class MusicFetcherPlugin extends Plugin {
             state.lastEmitMs = now;
             payload = toJobJSObject(state);
         }
-        try {
-            notifyListeners("jobProgress", payload);
-        } catch (Throwable ignored) {
+        if ("queued".equals(state.status)
+                || "downloading".equals(state.status)
+                || "converting".equals(state.status)
+                || "tagging".equals(state.status)) {
+            DownloadForegroundService.onJobProgress(
+                    getAppContext(),
+                    state.jobId,
+                    state.status,
+                    state.progress
+            );
+        }
+        MusicFetcherPlugin listener = activePlugin;
+        if (listener != null) {
+            try {
+                listener.notifyListeners("jobProgress", payload);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -210,7 +255,7 @@ public class MusicFetcherPlugin extends Plugin {
         if (initialized) return;
         synchronized (initLock) {
             if (initialized) return;
-            Context appContext = getContext().getApplicationContext();
+            Context appContext = getAppContext();
             YoutubeDL.getInstance().init(appContext);
             FFmpeg.getInstance().init(appContext);
             try {
@@ -933,6 +978,29 @@ public class MusicFetcherPlugin extends Plugin {
             final JobState state = new JobState(jobId, source, quality);
             jobs.put(jobId, state);
 
+            Context appCtx = getAppContext();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && !requestedNotificationPerm
+                    && appCtx != null
+                    && ContextCompat.checkSelfPermission(appCtx, Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED
+                    && getActivity() != null) {
+                requestedNotificationPerm = true;
+                try {
+                    ActivityCompat.requestPermissions(
+                            getActivity(),
+                            new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                            9102
+                    );
+                } catch (Throwable ignored) {
+                }
+            }
+
+            String notificationTitle = collectionTitle != null && !collectionTitle.trim().isEmpty()
+                    ? collectionTitle.trim()
+                    : (!providedItems.isEmpty() ? providedItems.get(0).title : "Downloading audio");
+            DownloadForegroundService.onJobStarted(appCtx, jobId, notificationTitle);
+
             JSObject immediate = new JSObject();
             immediate.put("job_id", jobId);
             call.resolve(immediate);
@@ -955,7 +1023,7 @@ public class MusicFetcherPlugin extends Plugin {
             if (updatedThisSession) return;
             try {
                 YoutubeDL.getInstance().updateYoutubeDL(
-                        getContext().getApplicationContext(),
+                        getAppContext(),
                         YoutubeDL.UpdateChannel._STABLE
                 );
                 updatedThisSession = true;
@@ -1383,6 +1451,8 @@ public class MusicFetcherPlugin extends Plugin {
                 state.error = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             }
             emitJobProgress(state, true);
+        } finally {
+            DownloadForegroundService.onJobFinished(getAppContext(), state.jobId);
         }
     }
 
@@ -1538,11 +1608,66 @@ public class MusicFetcherPlugin extends Plugin {
     public void getJobStatus(PluginCall call) {
         String jobId = call.getString("jobId", "");
         JobState state = jobs.get(jobId);
-        if (state == null) {
-            call.reject("Job not found");
+        if (state != null) {
+            call.resolve(toJobJSObject(state));
             return;
         }
-        call.resolve(toJobJSObject(state));
+        JSObject recovered = loadCompletedJobFromDisk(jobId);
+        if (recovered != null) {
+            call.resolve(recovered);
+            return;
+        }
+        call.reject("Job not found");
+    }
+
+    private JSObject loadCompletedJobFromDisk(String jobId) {
+        if (jobId == null || jobId.trim().isEmpty()) return null;
+        try {
+            File jobDir = new File(getPrivateLibraryDir(), sanitizeFileName(jobId, "job"));
+            File manifestFile = new File(jobDir, "playlist.json");
+            if (!manifestFile.isFile() || manifestFile.length() <= 0 || manifestFile.length() >= 1048576) {
+                return null;
+            }
+            JSONObject manifest;
+            try (FileInputStream in = new FileInputStream(manifestFile)) {
+                byte[] buf = new byte[(int) manifestFile.length()];
+                int r = in.read(buf);
+                if (r <= 0) return null;
+                manifest = new JSONObject(new String(buf, 0, r, StandardCharsets.UTF_8));
+            }
+            JSONArray tracksArr = manifest.optJSONArray("tracks");
+            if (tracksArr == null || tracksArr.length() == 0) return null;
+            JSArray filesArr = new JSArray();
+            for (int i = 0; i < tracksArr.length(); i++) {
+                JSONObject t = tracksArr.optJSONObject(i);
+                if (t == null) continue;
+                String filename = t.optString("filename", "");
+                if (filename.isEmpty()) continue;
+                File mp3File = new File(jobDir, filename);
+                if (!mp3File.isFile()) continue;
+                JSObject fObj = new JSObject();
+                fObj.put("filename", filename);
+                fObj.put("title", t.optString("title", filename));
+                fObj.put("artist", t.optString("artist", "Unknown"));
+                fObj.put("duration", t.optInt("duration", 0));
+                fObj.put("size_bytes", t.optLong("sizeBytes", mp3File.length()));
+                if (t.has("thumbnail")) fObj.put("thumbnail", t.optString("thumbnail"));
+                if (t.has("lyrics")) fObj.put("lyrics", t.optString("lyrics"));
+                fObj.put("download_url", Uri.fromFile(mp3File).toString());
+                filesArr.put(fObj);
+            }
+            if (filesArr.length() == 0) return null;
+            JSObject ret = new JSObject();
+            ret.put("job_id", jobId);
+            ret.put("status", "done");
+            ret.put("progress", 100);
+            ret.put("error", null);
+            ret.put("files", filesArr);
+            ret.put("source", manifest.optString("source", "youtube"));
+            return ret;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     @PluginMethod
@@ -1618,6 +1743,260 @@ public class MusicFetcherPlugin extends Plugin {
                 call.reject("Failed to scan local tracks: " + e.getMessage(), e);
             }
         });
+    }
+
+    @PluginMethod
+    public void backupLibraryToLocalStorage(PluginCall call) {
+        String onlyJobId = call.getString("jobId", null);
+        Context appCtx = getAppContext();
+        if (appCtx == null) {
+            call.reject("App context unavailable.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(appCtx, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+            if (getActivity() != null) {
+                try {
+                    ActivityCompat.requestPermissions(
+                            getActivity(),
+                            new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                            9103
+                    );
+                } catch (Throwable ignored) {
+                }
+            }
+            call.reject("Allow Storage permission and tap Back Up again.");
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                File privateRoot = getPrivateLibraryDir();
+                File legacyRoot = new File(
+                        appCtx.getExternalFilesDir(Environment.DIRECTORY_MUSIC),
+                        "music_fetcher"
+                );
+                List<File> filesToBackup = new ArrayList<>();
+                if (onlyJobId != null && !onlyJobId.trim().isEmpty()) {
+                    String safeJobId = sanitizeFileName(onlyJobId, "");
+                    if (!safeJobId.isEmpty()) {
+                        collectMp3Files(new File(privateRoot, safeJobId), filesToBackup);
+                    }
+                } else {
+                    collectMp3Files(privateRoot, filesToBackup);
+                    collectMp3Files(legacyRoot, filesToBackup);
+                }
+                filesToBackup.sort(Comparator.comparingLong(File::lastModified));
+
+                int exported = 0;
+                int skipped = 0;
+                int failed = 0;
+                final String baseRelDir = Environment.DIRECTORY_MUSIC + "/Music Player Backup";
+
+                for (File mp3File : filesToBackup) {
+                    if (!mp3File.isFile() || mp3File.length() <= 0) continue;
+                    try {
+                        BackupMeta meta = readBackupMetadata(mp3File);
+                        String subFolder = meta.album != null && !meta.album.trim().isEmpty()
+                                ? sanitizeFileName(meta.album, "")
+                                : "";
+                        String relDir = subFolder.isEmpty()
+                                ? baseRelDir
+                                : baseRelDir + "/" + subFolder;
+
+                        boolean saved = exportMp3ToPublicStorage(appCtx, mp3File, meta, relDir);
+                        if (saved) {
+                            exported++;
+                        } else {
+                            skipped++;
+                        }
+                    } catch (Throwable trackErr) {
+                        Log.w(TAG, "Backup failed for " + mp3File.getName() + ": " + trackErr.getMessage());
+                        failed++;
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("exportedCount", exported);
+                ret.put("skippedCount", skipped);
+                ret.put("failedCount", failed);
+                ret.put("totalCount", filesToBackup.size());
+                ret.put("destination", baseRelDir);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Backup failed: " + e.getMessage(), e);
+            }
+        });
+    }
+
+    private static class BackupMeta {
+        final String title;
+        final String artist;
+        final String album;
+        final int durationSec;
+
+        BackupMeta(String title, String artist, String album, int durationSec) {
+            this.title = title;
+            this.artist = artist;
+            this.album = album;
+            this.durationSec = durationSec;
+        }
+    }
+
+    private BackupMeta readBackupMetadata(File mp3File) {
+        String fallbackTitle = mp3File.getName().replaceFirst("(?i)\\.mp3$", "");
+        String title = fallbackTitle;
+        String artist = "Unknown";
+        String album = null;
+        int durationSec = 0;
+
+        File parentDir = mp3File.getParentFile();
+        if (parentDir != null) {
+            File manifestFile = new File(parentDir, "playlist.json");
+            if (manifestFile.isFile() && manifestFile.length() > 0 && manifestFile.length() < 2097152) {
+                try (FileInputStream in = new FileInputStream(manifestFile)) {
+                    byte[] buf = new byte[(int) manifestFile.length()];
+                    int r = in.read(buf);
+                    if (r > 0) {
+                        JSONObject manifest = new JSONObject(new String(buf, 0, r, StandardCharsets.UTF_8));
+                        String colTitle = manifest.optString("collectionTitle", "").trim();
+                        if (!colTitle.isEmpty()) album = colTitle;
+                        JSONArray tracksArr = manifest.optJSONArray("tracks");
+                        if (tracksArr != null) {
+                            for (int i = 0; i < tracksArr.length(); i++) {
+                                JSONObject t = tracksArr.optJSONObject(i);
+                                if (t != null && mp3File.getName().equals(t.optString("filename"))) {
+                                    String mTitle = t.optString("title", "").trim();
+                                    String mArtist = t.optString("artist", "").trim();
+                                    String mAlbum = t.optString("album", "").trim();
+                                    if (!mTitle.isEmpty()) title = mTitle;
+                                    if (!mArtist.isEmpty()) artist = mArtist;
+                                    if (!mAlbum.isEmpty()) album = mAlbum;
+                                    durationSec = t.optInt("duration", 0);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        if (durationSec <= 0 || "Unknown".equals(artist)) {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(mp3File.getAbsolutePath());
+                String rTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
+                String rArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                String rAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                String rDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (rTitle != null && !rTitle.trim().isEmpty()) title = rTitle.trim();
+                if ("Unknown".equals(artist) && rArtist != null && !rArtist.trim().isEmpty()) artist = rArtist.trim();
+                if (album == null && rAlbum != null && !rAlbum.trim().isEmpty()) album = rAlbum.trim();
+                if (durationSec <= 0 && rDur != null) {
+                    long ms = Long.parseLong(rDur);
+                    if (ms > 0) durationSec = (int) Math.round(ms / 1000.0);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                try {
+                    retriever.release();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return new BackupMeta(title, artist, album, durationSec);
+    }
+
+    private static boolean exportMp3ToPublicStorage(
+            Context ctx,
+            File mp3File,
+            BackupMeta meta,
+            String relativeDir
+    ) throws Exception {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentResolver resolver = ctx.getContentResolver();
+            String displayName = mp3File.getName();
+            String relWithSlash = relativeDir + "/";
+            String[] proj = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.SIZE};
+            String sel = MediaStore.Audio.Media.DISPLAY_NAME + "=? AND ("
+                    + MediaStore.Audio.Media.RELATIVE_PATH + "=? OR "
+                    + MediaStore.Audio.Media.RELATIVE_PATH + "=?)";
+            try (Cursor c = resolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    proj,
+                    sel,
+                    new String[]{displayName, relativeDir, relWithSlash},
+                    null
+            )) {
+                if (c != null && c.moveToFirst()) {
+                    long existingSize = c.getLong(1);
+                    if (existingSize == mp3File.length()) {
+                        return false;
+                    }
+                }
+            }
+
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Audio.Media.DISPLAY_NAME, displayName);
+            values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg");
+            values.put(MediaStore.Audio.Media.TITLE, meta.title);
+            values.put(MediaStore.Audio.Media.ARTIST, meta.artist);
+            if (meta.album != null && !meta.album.trim().isEmpty()) {
+                values.put(MediaStore.Audio.Media.ALBUM, meta.album.trim());
+            }
+            if (meta.durationSec > 0) {
+                values.put(MediaStore.Audio.Media.DURATION, meta.durationSec * 1000L);
+            }
+            values.put(MediaStore.Audio.Media.RELATIVE_PATH, relativeDir);
+            values.put(MediaStore.Audio.Media.IS_MUSIC, 1);
+            values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+
+            Uri itemUri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+            if (itemUri == null) {
+                throw new RuntimeException("Could not create MediaStore entry for " + displayName);
+            }
+            try (FileInputStream in = new FileInputStream(mp3File);
+                 OutputStream out = resolver.openOutputStream(itemUri)) {
+                if (out == null) {
+                    throw new RuntimeException("Could not open MediaStore stream");
+                }
+                byte[] buf = new byte[16384];
+                int len;
+                while ((len = in.read(buf)) != -1) {
+                    out.write(buf, 0, len);
+                }
+            } catch (Exception e) {
+                try {
+                    resolver.delete(itemUri, null, null);
+                } catch (Exception ignored) {
+                }
+                throw e;
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Audio.Media.IS_PENDING, 0);
+            resolver.update(itemUri, done, null, null);
+            return true;
+        }
+
+        File musicRoot = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC);
+        String prefix = Environment.DIRECTORY_MUSIC + "/";
+        String subPath = relativeDir.startsWith(prefix)
+                ? relativeDir.substring(prefix.length())
+                : "Music Player Backup";
+        File targetDir = new File(musicRoot, subPath);
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            throw new RuntimeException("Could not create backup directory: " + targetDir.getAbsolutePath());
+        }
+        File targetFile = new File(targetDir, mp3File.getName());
+        if (targetFile.exists() && targetFile.length() == mp3File.length()) {
+            return false;
+        }
+        copyFileBytes(mp3File, targetFile);
+        MediaScannerConnection.scanFile(ctx, new String[]{targetFile.getAbsolutePath()}, null, null);
+        return true;
     }
 
     private static void collectMp3Files(File dir, List<File> out) {

@@ -95,6 +95,9 @@ interface AppState {
   defaultQuality: AudioQuality;
   saveLocation: string;
   embedArt: boolean;
+  autoBackupToLocal: boolean;
+  lastBackupAt: number | null;
+  lastBackupSummary: string | null;
 
   resolvedPreview: ResolvedPreview | null;
   queue: QueueItem[];
@@ -107,6 +110,8 @@ interface AppState {
   setDefaultQuality: (quality: AudioQuality) => void;
   setSaveLocation: (location: string) => void;
   setEmbedArt: (embed: boolean) => void;
+  setAutoBackupToLocal: (enabled: boolean) => void;
+  setBackupInfo: (timestamp: number, summary: string) => void;
   setResolvedPreview: (preview: ResolvedPreview | null) => void;
 
   enqueueItem: (item: QueueItem) => void;
@@ -140,6 +145,9 @@ export const useAppStore = create<AppState>()(
       defaultQuality: "320",
       saveLocation: getDefaultSaveLocation(),
       embedArt: true,
+      autoBackupToLocal: false,
+      lastBackupAt: null,
+      lastBackupSummary: null,
 
       resolvedPreview: null,
       queue: [],
@@ -157,6 +165,9 @@ export const useAppStore = create<AppState>()(
       setDefaultQuality: (defaultQuality) => set({ defaultQuality }),
       setSaveLocation: (saveLocation) => set({ saveLocation }),
       setEmbedArt: (embedArt) => set({ embedArt }),
+      setAutoBackupToLocal: (autoBackupToLocal) => set({ autoBackupToLocal }),
+      setBackupInfo: (lastBackupAt, lastBackupSummary) =>
+        set({ lastBackupAt, lastBackupSummary }),
       setResolvedPreview: (resolvedPreview) => set({ resolvedPreview }),
 
       enqueueItem: (item) =>
@@ -270,6 +281,9 @@ export const useAppStore = create<AppState>()(
         defaultQuality: state.defaultQuality,
         saveLocation: state.saveLocation,
         embedArt: state.embedArt,
+        autoBackupToLocal: state.autoBackupToLocal,
+        lastBackupAt: state.lastBackupAt,
+        lastBackupSummary: state.lastBackupSummary,
         library: state.library,
         queue: state.queue.map((item) => ({
           ...item,

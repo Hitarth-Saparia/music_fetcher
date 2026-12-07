@@ -68,12 +68,14 @@ export function TrackCover({
 
 export function PlaylistCover({
   playlistId,
+  type,
   thumbnail,
   tracks,
   title,
   className,
 }: {
   playlistId: string;
+  type?: "album" | "playlist" | "custom" | "smart";
   thumbnail?: string | null;
   tracks: Track[];
   title: string;
@@ -111,13 +113,38 @@ export function PlaylistCover({
     );
   }
 
+  const isAlbum = type === "album" || playlistId.startsWith("album-");
   const uniqueCovers = Array.from(
     new Set(
       tracks.map((t) => t.thumbnail).filter((u): u is string => Boolean(u))
     )
   ).slice(0, 4);
 
-  if (uniqueCovers.length >= 4) {
+  if (isAlbum) {
+    if (thumbnail && !thumbFailed) {
+      return (
+        <img
+          src={thumbnail}
+          alt={title}
+          onError={() => setThumbFailed(true)}
+          className={cn("object-cover bg-card", className)}
+          loading="lazy"
+        />
+      );
+    }
+    if (uniqueCovers.length > 0) {
+      return (
+        <TrackCover
+          src={uniqueCovers[0]}
+          alt={title}
+          className={className}
+          size="lg"
+        />
+      );
+    }
+  }
+
+  if (!isAlbum && uniqueCovers.length >= 4) {
     return (
       <div
         className={cn(

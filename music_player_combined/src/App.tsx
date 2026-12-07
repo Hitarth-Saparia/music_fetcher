@@ -45,6 +45,10 @@ function PlayerRuntimeEffects() {
       root.classList.remove("dark");
       root.style.colorScheme = "light";
     }
+    const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.content = theme === "dark" ? "#0B1220" : "#EEF6FF";
+    }
     if (Capacitor.isNativePlatform()) {
       void StatusBar.setOverlaysWebView({ overlay: true }).catch(
         () => undefined
@@ -59,6 +63,41 @@ function PlayerRuntimeEffects() {
   }, [setAppTheme, theme]);
 
   return null;
+}
+
+function ThemedToaster() {
+  const theme = usePlayerStore((s) => s.theme);
+  const topOffset = "calc(var(--mp-safe-top, env(safe-area-inset-top, 0px)) + 12px)";
+
+  return (
+    <Toaster
+      position="top-center"
+      theme={theme}
+      duration={2500}
+      offset={{
+        top: topOffset,
+        left: "16px",
+        right: "16px",
+      }}
+      mobileOffset={{
+        top: topOffset,
+        left: "16px",
+        right: "16px",
+      }}
+      toastOptions={{
+        style: {
+          borderRadius: "16px",
+          background: "var(--mp-bg-elevated)",
+          color: "var(--mp-text)",
+          border: "1px solid var(--mp-border)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          boxShadow: "var(--mf-glass-shadow)",
+          padding: "10px 14px",
+        },
+      }}
+    />
+  );
 }
 
 export default function App() {
@@ -88,7 +127,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
             <NowPlayingModal />
-            <Toaster position="top-center" richColors />
+            <ThemedToaster />
           </div>
         </HashRouter>
       </MotionConfig>

@@ -52,6 +52,10 @@ export interface PlayerStore {
   syncNativeTrackChange: (trackId: string, index?: number, duration?: number) => void;
   addToQueue: (trackId: string) => void;
   playNextInQueue: (trackId: string) => void;
+  playAtQueueIndex: (queueIndex: number) => void;
+  removeFromQueue: (queueIndex: number) => void;
+  setUpcomingQueue: (upcomingIds: string[]) => void;
+  clearUpcomingQueue: () => void;
   togglePlayPause: () => void;
   setIsPlaying: (playing: boolean) => void;
   setPlaybackProgress: (position: number, duration?: number) => void;
@@ -442,6 +446,121 @@ export const usePlayerStore = create<PlayerStore>()(
               ...state.player,
               queueIds: nextQueue,
               originalQueueIds: [...state.player.originalQueueIds, trackId],
+            },
+          };
+        });
+      },
+
+      playAtQueueIndex: (queueIndex) => {
+        const { player } = get();
+        if (queueIndex < 0 || queueIndex >= player.queueIds.length) return;
+        const targetId = player.queueIds[queueIndex];
+        set((state) => ({
+          recentTrackIds: [
+            targetId,
+            ...state.recentTrackIds.filter((id) => id !== targetId),
+          ].slice(0, 30),
+          player: {
+            ...state.player,
+            currentIndex: queueIndex,
+            currentTrackId: targetId,
+            position: 0,
+            isPlaying: true,
+            activeCommandId: state.player.activeCommandId + 1,
+          },
+        }));
+      },
+
+      removeFromQueue: (queueIndex) => {
+        set((state) => {
+          const { queueIds, currentIndex } = state.player;
+          if (queueIndex < 0 || queueIndex >= queueIds.length) return state;
+
+          const nextQueue = queueIds.filter((_, idx) => idx !== queueIndex);
+          if (nextQueue.length === 0) {
+            return {
+              player: {
+                ...state.player,
+                currentTrackId: null,
+                queueIds: [],
+                originalQueueIds: [],
+                currentIndex: -1,
+                isPlaying: false,
+                position: 0,
+                duration: 0,
+              },
+            };
+          }
+
+          if (queueIndex === currentIndex) {
+            const nextIdx = Math.min(currentIndex, nextQueue.length - 1);
+            const nextId = nextQueue[nextIdx];
+            return {
+              player: {
+                ...state.player,
+                queueIds: nextQueue,
+                originalQueueIds: nextQueue,
+                currentIndex: nextIdx,
+                currentTrackId: nextId,
+                position: 0,
+                activeCommandId: state.player.activeCommandId + 1,
+              },
+            };
+          }
+
+          const adjustedIndex =
+            queueIndex < currentIndex ? currentIndex - 1 : currentIndex;
+          return {
+            player: {
+              ...state.player,
+              queueIds: nextQueue,
+              originalQueueIds: state.player.shuffle
+                ? state.player.originalQueueIds
+                : nextQueue,
+              currentIndex: adjustedIndex,
+            },
+          };
+        });
+      },
+
+      setUpcomingQueue: (upcomingIds) => {
+        set((state) => {
+          const { queueIds, currentIndex, shuffle, originalQueueIds } =
+            state.player;
+          const prefix =
+            currentIndex >= 0
+              ? queueIds.slice(0, currentIndex + 1)
+              : [];
+          const nextQueue = [...prefix, ...upcomingIds];
+          return {
+            player: {
+              ...state.player,
+              queueIds: nextQueue,
+              originalQueueIds: shuffle ? originalQueueIds : nextQueue,
+            },
+          };
+        });
+      },
+
+      clearUpcomingQueue: () => {
+        set((state) => {
+          const { queueIds, currentIndex, shuffle, originalQueueIds } =
+            state.player;
+          if (currentIndex < 0) {
+            return {
+              player: {
+                ...state.player,
+                queueIds: [],
+                originalQueueIds: [],
+              },
+            };
+          }
+          const kept = queueIds.slice(0, currentIndex + 1);
+          return {
+            player: {
+              ...state.player,
+              queueIds: kept,
+              originalQueueIds: shuffle ? originalQueueIds : kept,
             },
           };
         });

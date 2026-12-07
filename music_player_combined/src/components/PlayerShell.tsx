@@ -75,9 +75,9 @@ export function PlayerShell({
               {title}
             </h1>
           ) : (
-            <span className="font-mono text-sm font-semibold tracking-tight text-ink">
-              music_player
-            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-ink truncate">
+              Music Player
+            </h1>
           )}
           <div className="flex items-center gap-2 shrink-0">
             <button

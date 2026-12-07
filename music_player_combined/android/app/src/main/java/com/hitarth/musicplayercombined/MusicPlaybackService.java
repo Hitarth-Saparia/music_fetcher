@@ -744,6 +744,12 @@ public class MusicPlaybackService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        stopPlaybackAndService();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
         serviceRunning = false;
         if (handler != null) handler.removeCallbacksAndMessages(null);

@@ -1,6 +1,6 @@
 import { MoreVertical } from "lucide-react";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
-import { formatDuration, formatFileSize } from "@/lib/formatters";
+import { formatDuration } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { Track } from "@/types/player";
 
@@ -23,8 +23,6 @@ export function TrackRow({
   onPlay,
   onMore,
 }: TrackRowProps) {
-  const sizeLabel = formatFileSize(track.sizeBytes);
-
   return (
     <div
       onClick={onPlay}
@@ -88,11 +86,6 @@ export function TrackRow({
         <span className="text-[11px] font-mono text-inkMuted">
           {formatDuration(track.duration)}
         </span>
-        {sizeLabel && (
-          <span className="text-[10px] font-mono text-inkMuted/75">
-            {sizeLabel}
-          </span>
-        )}
       </div>
 
       <button

@@ -119,7 +119,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [forms, animate],
+  plugins: [forms({ strategy: "class" }), animate],
 };
 
 export default config;

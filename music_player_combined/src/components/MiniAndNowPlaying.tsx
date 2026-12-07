@@ -1,9 +1,15 @@
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AnimatePresence,
+  motion,
+  Reorder,
+  useDragControls,
+} from "framer-motion";
 import {
   ChevronDown,
   Clock,
   FileText,
+  GripVertical,
   Heart,
   ListMusic,
   Pause,
@@ -13,11 +19,90 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Trash2,
+  X,
 } from "lucide-react";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
 import { formatDuration } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/usePlayerStore";
+import type { Track } from "@/types/player";
+
+interface UpcomingQueueEntry {
+  uid: string;
+  trackId: string;
+  queueIndex: number;
+  track: Track;
+}
+
+function QueueReorderRow({
+  entry,
+  onPlay,
+  onRemove,
+}: {
+  entry: UpcomingQueueEntry;
+  onPlay: () => void;
+  onRemove: () => void;
+}) {
+  const dragControls = useDragControls();
+
+  return (
+    <Reorder.Item
+      value={entry}
+      dragListener={false}
+      dragControls={dragControls}
+      className="flex items-center gap-2.5 px-2 py-2 rounded-xl bg-transparent hover:bg-cardHover select-none"
+      whileDrag={{
+        scale: 1.02,
+        backgroundColor: "rgba(56, 189, 248, 0.16)",
+        boxShadow: "0 8px 24px -8px rgba(0, 0, 0, 0.25)",
+      }}
+    >
+      <button
+        type="button"
+        onClick={onPlay}
+        className="flex items-center gap-3 min-w-0 flex-1 text-left"
+      >
+        <TrackCover
+          src={entry.track.thumbnail}
+          alt={entry.track.title}
+          className="w-10 h-10 rounded-md shrink-0"
+          size="sm"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium truncate text-ink">
+            {entry.track.title}
+          </p>
+          <p className="text-xs text-inkMuted truncate">{entry.track.artist}</p>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        aria-label={`Remove ${entry.track.title} from queue`}
+        className="p-1.5 rounded-full text-inkMuted hover:text-ink hover:bg-card shrink-0"
+      >
+        <X className="w-4 h-4" />
+      </button>
+
+      <button
+        type="button"
+        aria-label={`Reorder ${entry.track.title}`}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          dragControls.start(e);
+        }}
+        className="p-1.5 text-inkMuted hover:text-ink cursor-grab active:cursor-grabbing touch-none shrink-0"
+      >
+        <GripVertical className="w-4 h-4" />
+      </button>
+    </Reorder.Item>
+  );
+}
 
 export function MiniPlayer() {
   const tracks = usePlayerStore((s) => s.tracks);
@@ -126,7 +211,10 @@ export function NowPlayingModal() {
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const cycleRepeat = usePlayerStore((s) => s.cycleRepeat);
   const toggleLike = usePlayerStore((s) => s.toggleLike);
-  const playSingleTrack = usePlayerStore((s) => s.playSingleTrack);
+  const playAtQueueIndex = usePlayerStore((s) => s.playAtQueueIndex);
+  const removeFromQueue = usePlayerStore((s) => s.removeFromQueue);
+  const setUpcomingQueue = usePlayerStore((s) => s.setUpcomingQueue);
+  const clearUpcomingQueue = usePlayerStore((s) => s.clearUpcomingQueue);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
   const [panel, setPanel] = useState<"art" | "lyrics" | "queue">("art");
@@ -143,9 +231,25 @@ export function NowPlayingModal() {
   const shownPosition = dragSec !== null ? dragSec : player.position;
   const isLiked = track ? likedTrackIds.includes(track.id) : false;
 
-  const queueTracks = player.queueIds
-    .map((id) => tracks.find((t) => t.id === id))
-    .filter((t): t is NonNullable<typeof t> => Boolean(t));
+  const upcomingEntries = useMemo<UpcomingQueueEntry[]>(() => {
+    const startIdx = Math.max(0, player.currentIndex + 1);
+    const seen = new Map<string, number>();
+    const entries: UpcomingQueueEntry[] = [];
+    for (let i = startIdx; i < player.queueIds.length; i++) {
+      const id = player.queueIds[i];
+      const found = tracks.find((t) => t.id === id);
+      if (!found) continue;
+      const count = seen.get(id) ?? 0;
+      seen.set(id, count + 1);
+      entries.push({
+        uid: `${id}::${count}`,
+        trackId: id,
+        queueIndex: i,
+        track: found,
+      });
+    }
+    return entries;
+  }, [player.currentIndex, player.queueIds, tracks]);
 
   const sleepActive =
     player.sleepAtTrackEnd ||
@@ -252,45 +356,70 @@ export function NowPlayingModal() {
             )}
 
             {panel === "queue" && (
-              <div className="h-full rounded-2xl mp-card p-3 overflow-y-auto flex flex-col gap-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-inkMuted px-2 py-1">
-                  Up Next ({queueTracks.length})
-                </p>
-                {queueTracks.map((qt, idx) => {
-                  const active = idx === player.currentIndex;
-                  return (
+              <div className="h-full rounded-2xl mp-card p-3 overflow-y-auto flex flex-col gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-inkMuted px-2 py-1">
+                    Now Playing
+                  </p>
+                  <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-accent/15">
+                    <TrackCover
+                      src={track.thumbnail}
+                      alt={track.title}
+                      className="w-10 h-10 rounded-md shrink-0"
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold truncate text-accent">
+                        {track.title}
+                      </p>
+                      <p className="text-xs text-inkMuted truncate">
+                        {track.artist}
+                      </p>
+                    </div>
+                    {player.isPlaying && <EqualizerBars />}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between px-2 pt-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-inkMuted">
+                    Next in Queue ({upcomingEntries.length})
+                  </p>
+                  {upcomingEntries.length > 0 && (
                     <button
-                      key={`${qt.id}-${idx}`}
                       type="button"
-                      onClick={() => playSingleTrack(qt.id, player.queueIds)}
-                      className={cn(
-                        "flex items-center gap-3 px-2 py-2 rounded-xl text-left",
-                        active ? "bg-accent/15" : "hover:bg-cardHover"
-                      )}
+                      onClick={clearUpcomingQueue}
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-inkMuted hover:text-ink hover:bg-cardHover"
                     >
-                      <TrackCover
-                        src={qt.thumbnail}
-                        alt={qt.title}
-                        className="w-10 h-10 rounded-md shrink-0"
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={cn(
-                            "text-sm font-medium truncate",
-                            active ? "text-accent" : "text-ink"
-                          )}
-                        >
-                          {qt.title}
-                        </p>
-                        <p className="text-xs text-inkMuted truncate">
-                          {qt.artist}
-                        </p>
-                      </div>
-                      {active && player.isPlaying && <EqualizerBars />}
+                      <Trash2 className="w-3 h-3" />
+                      Clear queue
                     </button>
-                  );
-                })}
+                  )}
+                </div>
+
+                {upcomingEntries.length === 0 ? (
+                  <p className="text-xs text-inkMuted px-2 py-4 text-center">
+                    No upcoming songs. Tap ⋮ on any song to Add to Queue or
+                    Play Next.
+                  </p>
+                ) : (
+                  <Reorder.Group
+                    axis="y"
+                    values={upcomingEntries}
+                    onReorder={(reordered) =>
+                      setUpcomingQueue(reordered.map((item) => item.trackId))
+                    }
+                    className="flex flex-col gap-0.5"
+                  >
+                    {upcomingEntries.map((entry) => (
+                      <QueueReorderRow
+                        key={entry.uid}
+                        entry={entry}
+                        onPlay={() => playAtQueueIndex(entry.queueIndex)}
+                        onRemove={() => removeFromQueue(entry.queueIndex)}
+                      />
+                    ))}
+                  </Reorder.Group>
+                )}
               </div>
             )}
           </div>
@@ -452,7 +581,7 @@ export function NowPlayingModal() {
               )}
             >
               <ListMusic className="w-3.5 h-3.5" />
-              Queue ({queueTracks.length})
+              Queue ({upcomingEntries.length})
             </button>
           </div>
         </motion.div>

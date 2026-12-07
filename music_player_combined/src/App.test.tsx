@@ -1,8 +1,15 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { usePlayerStore } from "./store/usePlayerStore";
 
 describe("Music Player Combined App", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    usePlayerStore.setState({ theme: "dark" });
+    window.location.hash = "#/";
+  });
+
   it("renders bottom navigation (Home, Search, Your Library, Fetch) and empty state cleanly", () => {
     render(<App />);
     expect(
@@ -14,5 +21,33 @@ describe("Music Player Combined App", () => {
       screen.getByRole("link", { name: /Your Library/i })
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Fetch/i })).toBeInTheDocument();
+  });
+
+  it("updates Home greeting in real time across morning, afternoon, and evening", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 6, 11, 59, 50));
+
+    render(<App />);
+    expect(screen.getByText("Good morning")).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(screen.getByText("Good afternoon")).toBeInTheDocument();
+
+    act(() => {
+      vi.setSystemTime(new Date(2026, 11, 6, 17, 0, 1));
+      vi.advanceTimersByTime(15_000);
+    });
+    expect(screen.getByText("Good evening")).toBeInTheDocument();
+  });
+
+  it("renders Backup to Local Storage option in Settings", () => {
+    window.location.hash = "#/settings";
+    render(<App />);
+    expect(screen.getByRole("heading", { name: /^Backup$/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Back Up to Local Storage/i })
+    ).toBeInTheDocument();
   });
 });

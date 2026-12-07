@@ -92,6 +92,7 @@ export function PlaylistPage({ mode = "playlist" }: { mode?: "playlist" | "artis
         .filter((t): t is Track => Boolean(t));
       return {
         id: synced.id,
+        type: synced.type,
         title: synced.title,
         badge: synced.type === "album" ? "Downloaded Album" : "Downloaded Playlist",
         thumbnail: synced.thumbnail,
@@ -138,6 +139,7 @@ export function PlaylistPage({ mode = "playlist" }: { mode?: "playlist" | "artis
         <section className="flex flex-col items-center text-center gap-4">
           <PlaylistCover
             playlistId={resolved.id}
+            type={"type" in resolved ? resolved.type : undefined}
             thumbnail={resolved.thumbnail}
             tracks={resolved.tracks}
             title={resolved.title}

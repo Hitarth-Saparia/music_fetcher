@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Capacitor } from "@capacitor/core";
-import { Cpu, Download, FolderOpen, RefreshCw, Server } from "lucide-react";
+import { Cpu, Download, FolderOpen, HardDriveDownload, RefreshCw, Server } from "lucide-react";
 import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
+import { MusicFetcherNative } from "@/api/native-plugin";
 import { PlayerShell } from "@/components/PlayerShell";
 import { cn } from "@/lib/utils";
 import { type ExecutionMode, useAppStore } from "@/store/useAppStore";
@@ -41,10 +42,16 @@ export function SettingsPage() {
   const setDefaultQuality = useAppStore((s) => s.setDefaultQuality);
   const embedArt = useAppStore((s) => s.embedArt);
   const setEmbedArt = useAppStore((s) => s.setEmbedArt);
+  const autoBackupToLocal = useAppStore((s) => s.autoBackupToLocal);
+  const setAutoBackupToLocal = useAppStore((s) => s.setAutoBackupToLocal);
+  const lastBackupAt = useAppStore((s) => s.lastBackupAt);
+  const lastBackupSummary = useAppStore((s) => s.lastBackupSummary);
+  const setBackupInfo = useAppStore((s) => s.setBackupInfo);
 
   const [urlDraft, setUrlDraft] = useState(backendUrl || serverUrl);
   const [updatingExtractor, setUpdatingExtractor] = useState(false);
   const [testingHealth, setTestingHealth] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
 
   const isAndroidNative =
     Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
@@ -73,6 +80,56 @@ export function SettingsPage() {
       );
     } finally {
       setUpdatingExtractor(false);
+    }
+  };
+
+  const handleBackupToLocalStorage = async () => {
+    setBackingUp(true);
+    try {
+      if (isAndroidNative) {
+        const res = await MusicFetcherNative.backupLibraryToLocalStorage();
+        if (res.totalCount === 0) {
+          toast.info("No downloaded tracks to back up yet");
+          return;
+        }
+        const summary =
+          res.exportedCount > 0
+            ? `Saved ${res.exportedCount} track${res.exportedCount === 1 ? "" : "s"} to ${res.destination}${
+                res.skippedCount > 0 ? ` (${res.skippedCount} already backed up)` : ""
+              }`
+            : `All ${res.skippedCount} track${res.skippedCount === 1 ? "" : "s"} already backed up in ${res.destination}`;
+        setBackupInfo(Date.now(), summary);
+        if (res.failedCount > 0) {
+          toast.error(`${summary} · ${res.failedCount} failed`);
+        } else {
+          toast.success(summary);
+        }
+      } else {
+        const exportable = tracks.filter((t) => Boolean(t.playbackUri));
+        if (exportable.length === 0) {
+          toast.info("No tracks available to save locally");
+          return;
+        }
+        for (const t of exportable) {
+          const href = t.playbackUri;
+          if (!href) continue;
+          const a = document.createElement("a");
+          a.href = href;
+          a.download = `${t.title.replace(/[\\/:*?"<>|]/g, "_")}.mp3`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }
+        const summary = `Started saving ${exportable.length} track${exportable.length === 1 ? "" : "s"} to browser Downloads`;
+        setBackupInfo(Date.now(), summary);
+        toast.success(summary);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Backup to local storage failed"
+      );
+    } finally {
+      setBackingUp(false);
     }
   };
 
@@ -132,6 +189,50 @@ export function SettingsPage() {
               Fetch New Music
             </button>
           </div>
+        </section>
+
+        <section className="rounded-2xl mp-card p-4 flex flex-col gap-3">
+          <h2 className="text-sm font-bold text-ink">Backup</h2>
+          <p className="text-xs text-inkMuted">
+            Downloads stay inside the app by default. Back up to save MP3 files
+            to device local storage ({isAndroidNative ? "Music/Music Player Backup" : "Downloads"}).
+          </p>
+          {lastBackupSummary && lastBackupAt && (
+            <p className="text-[11px] text-inkMuted rounded-xl mp-elevated px-3 py-2">
+              {lastBackupSummary} · {new Date(lastBackupAt).toLocaleString()}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={backingUp}
+              onClick={() => void handleBackupToLocalStorage()}
+              className="rounded-full bg-accent text-accentInk px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <HardDriveDownload
+                className={cn("w-3.5 h-3.5", backingUp && "animate-pulse")}
+              />
+              <span>
+                {backingUp ? "Backing up..." : "Back Up to Local Storage"}
+              </span>
+            </button>
+          </div>
+          {isAndroidNative && (
+            <label className="flex items-center justify-between cursor-pointer gap-3 pt-1">
+              <div>
+                <p className="text-sm text-ink">Auto-Backup New Downloads</p>
+                <p className="text-xs text-inkMuted">
+                  Automatically save new downloads to Music/Music Player Backup
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoBackupToLocal}
+                onChange={(e) => setAutoBackupToLocal(e.target.checked)}
+                className="w-4 h-4 accent-[var(--mp-accent)]"
+              />
+            </label>
+          )}
         </section>
 
         <section className="rounded-2xl mp-card p-4 flex flex-col gap-4">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { toast } from "sonner";
@@ -184,6 +185,26 @@ export function useJobPolling(): void {
           if (tracks.length > 0) {
             addLibraryTracks(tracks);
             void usePlayerStore.getState().syncDownloads(false);
+            if (
+              Capacitor.isNativePlatform() &&
+              Capacitor.getPlatform() === "android" &&
+              useAppStore.getState().autoBackupToLocal
+            ) {
+              void MusicFetcherNative.backupLibraryToLocalStorage({
+                jobId: queueItem.jobId,
+              })
+                .then((res) => {
+                  if (res.exportedCount > 0) {
+                    useAppStore
+                      .getState()
+                      .setBackupInfo(
+                        Date.now(),
+                        `Auto-saved ${res.exportedCount} track${res.exportedCount === 1 ? "" : "s"} to ${res.destination}`
+                      );
+                  }
+                })
+                .catch(() => undefined);
+            }
             toast.success(
               tracks.length === 1
                 ? `Saved "${tracks[0].title}" to Library`
@@ -235,6 +256,39 @@ export function useJobPolling(): void {
       removeHandle?.();
     };
   }, [backendUrl, executionMode, handleJobUpdate, queryClient]);
+
+  // Re-sync background downloads as soon as app returns to foreground
+  useEffect(() => {
+    const resyncJobsAndLibrary = () => {
+      void queryClient.invalidateQueries({ queryKey: ["job-status"] });
+      void usePlayerStore.getState().syncDownloads(false);
+    };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) resyncJobsAndLibrary();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let disposed = false;
+    let appListener: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) resyncJobsAndLibrary();
+      }).then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          appListener = handle;
+        }
+      });
+    }
+
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void appListener?.remove();
+    };
+  }, [queryClient]);
 
   const queries = useQueries({
     queries: activeItems.map((item) => ({

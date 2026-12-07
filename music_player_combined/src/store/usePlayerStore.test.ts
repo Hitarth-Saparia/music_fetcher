@@ -92,4 +92,33 @@ describe("usePlayerStore", () => {
     expect(created?.title).toBe("Gym Beats");
     expect(created?.trackIds).toEqual(["t1", "t2"]);
   });
+
+  it("supports Spotify-style queue editing (add, play next, reorder, remove, clear)", () => {
+    const store = usePlayerStore.getState();
+    store.playPlaylist(["t1", "t2"], "t1", false);
+    usePlayerStore.getState().playNextInQueue("t1");
+    usePlayerStore.getState().addToQueue("t2");
+    expect(usePlayerStore.getState().player.queueIds).toEqual([
+      "t1",
+      "t1",
+      "t2",
+      "t2",
+    ]);
+
+    usePlayerStore.getState().setUpcomingQueue(["t2", "t1"]);
+    expect(usePlayerStore.getState().player.queueIds).toEqual([
+      "t1",
+      "t2",
+      "t1",
+    ]);
+
+    usePlayerStore.getState().removeFromQueue(1);
+    expect(usePlayerStore.getState().player.queueIds).toEqual(["t1", "t1"]);
+
+    usePlayerStore.getState().playAtQueueIndex(1);
+    expect(usePlayerStore.getState().player.currentIndex).toBe(1);
+
+    usePlayerStore.getState().clearUpcomingQueue();
+    expect(usePlayerStore.getState().player.queueIds).toEqual(["t1", "t1"]);
+  });
 });

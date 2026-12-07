@@ -46,6 +46,13 @@ export interface MusicFetcherPluginInterface {
       added_at?: number;
     }>;
   }>;
+  backupLibraryToLocalStorage(options?: { jobId?: string }): Promise<{
+    exportedCount: number;
+    skippedCount: number;
+    failedCount: number;
+    totalCount: number;
+    destination: string;
+  }>;
   addListener(
     eventName: "jobProgress",
     listenerFunc: (data: JobStatusResponse) => void

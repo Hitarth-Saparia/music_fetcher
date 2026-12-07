@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { PlayerShell } from "@/components/PlayerShell";
 
 interface AppShellProps {
+  title?: string;
   children: ReactNode;
   showBottomNav?: boolean;
   topBar?: ReactNode;
@@ -9,6 +10,7 @@ interface AppShellProps {
 }
 
 export function AppShell({
+  title,
   children,
   showBottomNav = true,
   topBar,
@@ -16,6 +18,7 @@ export function AppShell({
 }: AppShellProps) {
   return (
     <PlayerShell
+      title={title}
       topBar={topBar}
       showBottomNav={showBottomNav}
       bottomAccessory={bottomAccessory}

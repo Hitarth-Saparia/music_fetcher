@@ -92,7 +92,7 @@ export function SearchPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Songs, playlists, or artists..."
-            className="w-full bg-transparent text-sm text-ink placeholder:text-inkMuted focus:outline-none"
+            className="w-full bg-transparent border-0 p-0 text-sm text-ink placeholder:text-inkMuted focus:ring-0 focus:outline-none appearance-none"
           />
           {query && (
             <button
@@ -146,6 +146,7 @@ export function SearchPage() {
                     >
                       <PlaylistCover
                         playlistId={pl.id}
+                        type={pl.type}
                         thumbnail={pl.thumbnail}
                         tracks={plTracks}
                         title={pl.title}

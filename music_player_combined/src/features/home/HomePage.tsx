@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import {
   ExternalLink,
@@ -7,7 +8,6 @@ import {
   Headphones,
   Play,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PlaylistCover, TrackCover } from "@/components/CoverArt";
@@ -28,7 +28,6 @@ export function HomePage() {
   const customPlaylists = usePlayerStore((s) => s.customPlaylists);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
   const recentTrackIds = usePlayerStore((s) => s.recentTrackIds);
-  const permissionMissing = usePlayerStore((s) => s.permissionMissing);
   const player = usePlayerStore((s) => s.player);
   const playSingleTrack = usePlayerStore((s) => s.playSingleTrack);
   const playPlaylist = usePlayerStore((s) => s.playPlaylist);
@@ -36,8 +35,45 @@ export function HomePage() {
   const importLocalFiles = usePlayerStore((s) => s.importLocalFiles);
 
   const [filter, setFilter] = useState<HomeFilter>("all");
+  const [greeting, setGreeting] = useState(() => getTimeGreeting());
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
   const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
+
+  useEffect(() => {
+    const syncGreeting = () => {
+      setGreeting(getTimeGreeting());
+    };
+    syncGreeting();
+
+    const intervalId = window.setInterval(syncGreeting, 15_000);
+    const onVisibilityChange = () => {
+      if (!document.hidden) syncGreeting();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", syncGreeting);
+
+    let disposed = false;
+    let appListener: { remove: () => Promise<void> } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      void CapApp.addListener("appStateChange", ({ isActive }) => {
+        if (isActive) syncGreeting();
+      }).then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          appListener = handle;
+        }
+      });
+    }
+
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", syncGreeting);
+      void appListener?.remove();
+    };
+  }, []);
 
   const collectionTrackIds = useMemo(() => {
     const ids = new Set<string>();
@@ -98,7 +134,7 @@ export function HomePage() {
   };
 
   return (
-    <PlayerShell title={getTimeGreeting()}>
+    <PlayerShell title={greeting}>
       <div className="flex flex-col gap-5 mt-1">
         {/* Spotify category pills + Offline status */}
         <div className="flex items-center justify-between gap-2">
@@ -126,25 +162,6 @@ export function HomePage() {
           )}
         </div>
 
-        {/* Permission helper banner if audio permission hasn't been granted yet */}
-        {Capacitor.isNativePlatform() && permissionMissing && (
-          <button
-            type="button"
-            onClick={() => void syncDownloads(true)}
-            className="rounded-2xl mp-elevated p-3 flex items-center gap-3 text-left"
-          >
-            <ShieldCheck className="w-5 h-5 text-accent shrink-0" />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-ink">
-                Allow Audio Storage Access
-              </p>
-              <p className="text-[11px] text-inkMuted">
-                Tap to scan older MP3s in Music/music_fetcher offline
-              </p>
-            </div>
-          </button>
-        )}
-
         {/* Spotify 2-column quick picks grid */}
         {tracks.length > 0 && filter !== "songs" && (
           <section className="grid grid-cols-2 gap-2">
@@ -165,6 +182,7 @@ export function HomePage() {
                 >
                   <PlaylistCover
                     playlistId={pl.id}
+                    type={pl.type}
                     thumbnail={pl.thumbnail}
                     tracks={plTracks}
                     title={pl.title}
@@ -285,6 +303,7 @@ export function HomePage() {
                       <div className="relative w-36 h-36 rounded-xl overflow-hidden shadow-md">
                         <PlaylistCover
                           playlistId={pl.id}
+                          type={pl.type}
                           thumbnail={pl.thumbnail}
                           tracks={plTracks}
                           title={pl.title}

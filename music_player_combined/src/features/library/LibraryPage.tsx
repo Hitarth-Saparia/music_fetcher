@@ -153,6 +153,7 @@ export function LibraryPage() {
                 >
                   <PlaylistCover
                     playlistId={pl.id}
+                    type={pl.type}
                     thumbnail={pl.thumbnail}
                     tracks={plTracks}
                     title={pl.title}
