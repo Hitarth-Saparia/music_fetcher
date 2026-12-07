@@ -123,6 +123,9 @@ final class LocalLibraryScanner {
                 if (filename.isEmpty()) continue;
 
                 File mp3File = new File(jobDir, filename);
+                if (!mp3File.getCanonicalPath().startsWith(jobDir.getCanonicalPath() + File.separator)) {
+                    continue;
+                }
                 if (!mp3File.isFile() || mp3File.length() <= 0) continue;
 
                 String relPath = jobDir.getName() + "/" + filename;

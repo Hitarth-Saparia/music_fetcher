@@ -1,5 +1,6 @@
 package com.hitarth.musicplayercombined;
 
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -7,6 +8,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -24,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MusicPlayerPlugin.class);
         registerPlugin(MusicFetcherPlugin.class);
         super.onCreate(savedInstanceState);
+        hardenWebView();
 
         try {
             Window window = getWindow();
@@ -65,6 +68,24 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         pushSafeInsetsToWebView();
+    }
+
+    private void hardenWebView() {
+        try {
+            boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            WebView.setWebContentsDebuggingEnabled(isDebuggable);
+            if (getBridge() == null) return;
+            WebView webView = getBridge().getWebView();
+            if (webView == null) return;
+            WebSettings settings = webView.getSettings();
+            settings.setAllowFileAccessFromFileURLs(false);
+            settings.setAllowUniversalAccessFromFileURLs(false);
+            settings.setSaveFormData(false);
+            settings.setGeolocationEnabled(false);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        } catch (Throwable t) {
+            Log.w("MainActivity", "WebView hardening warning", t);
+        }
     }
 
     public void pushSafeInsetsToWebView() {
