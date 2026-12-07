@@ -93,6 +93,10 @@
   .safe-bottom {
     padding-bottom: max(0.625rem, var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
+
+  [data-sonner-toaster][data-y-position="top"] {
+    top: calc(var(--mp-safe-top, env(safe-area-inset-top, 0px)) + 12px) !important;
+  }
 }
 
 /* Spotify-style animated equalizer bars for currently playing row */

@@ -18,20 +18,26 @@ class ParsedLink:
 
 
 def validate_music_url(raw_url: str) -> ParsedLink:
-    """Validate that the URL uses http(s) and points to YouTube or Spotify."""
+    """Validate that the URL uses http(s), contains no unsafe chars/credentials, and points to YouTube or Spotify."""
     cleaned = raw_url.strip()
-    if not cleaned:
-        raise ValueError("URL must not be empty.")
+    if not cleaned or len(cleaned) > 2048:
+        raise ValueError("URL must not be empty or exceed 2048 characters.")
+    if any(ord(ch) < 0x20 or ch.isspace() or ch in "\"'`$" for ch in cleaned):
+        raise ValueError("URL contains unsafe characters.")
 
     parsed = urlparse(cleaned)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         raise ValueError("URL must be a valid http(s) link.")
+    if parsed.username or parsed.password:
+        raise ValueError("URLs with embedded credentials are not allowed.")
 
     host = parsed.hostname.lower() if parsed.hostname else ""
     if host not in ALLOWED_HOSTS:
         raise ValueError(
             "Only youtube.com, youtu.be, and open.spotify.com URLs are supported."
         )
+    if parsed.scheme == "http":
+        cleaned = "https://" + cleaned[7:]
 
     path = parsed.path.lower()
     query = parsed.query.lower()

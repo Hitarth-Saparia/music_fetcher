@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import re
 import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import quote
+import urllib.request
 from yt_dlp import YoutubeDL
 
 from app.models import TrackItem
@@ -68,16 +71,62 @@ def _entry_to_track(entry: dict[str, Any], fallback_url: str) -> TrackItem:
     )
 
 
+def _extract_youtube_video_id(url: str) -> str | None:
+    if "list=" in url:
+        return None
+    for pat in (
+        r"youtu\.be/([A-Za-z0-9_-]{11})",
+        r"[?&]v=([A-Za-z0-9_-]{11})",
+        r"youtube\.com/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})",
+    ):
+        m = re.search(pat, url)
+        if m:
+            return m.group(1)
+    return None
+
+
 def resolve_youtube(url: str) -> tuple[str | None, str | None, list[TrackItem]]:
-    """Extract track or playlist metadata using yt-dlp without downloading audio."""
+    """Extract track or playlist metadata quickly (oEmbed fast path for single videos, yt-dlp for playlists)."""
+    video_id = _extract_youtube_video_id(url)
+    if video_id:
+        watch_url = f"https://www.youtube.com/watch?v={video_id}"
+        try:
+            req = urllib.request.Request(
+                f"https://www.youtube.com/oembed?url={quote(watch_url, safe='')}&format=json",
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                if 200 <= resp.status < 300:
+                    data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
+                    title = str(data.get("title") or "YouTube Audio")
+                    artist = str(data.get("author_name") or "YouTube")
+                    thumb = str(
+                        data.get("thumbnail_url")
+                        or f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+                    )
+                    item = TrackItem(
+                        id=video_id,
+                        title=title,
+                        artist=artist,
+                        duration=0,
+                        thumbnail=thumb,
+                        url=watch_url,
+                    )
+                    return title, thumb, [item]
+        except Exception:
+            pass
+
     opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
         "extract_flat": "in_playlist",
         "noplaylist": False,
         "playlistend": 100,
-        "socket_timeout": 15,
+        "socket_timeout": 10,
         "ignoreerrors": True,
+        "writesubtitles": False,
+        "writeautomaticsub": False,
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "tv"]}},
     }
     with YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -125,31 +174,25 @@ def build_yt_opts(
         postprocessors.append({"key": "EmbedThumbnail"})
 
     opts: dict[str, Any] = {
-        "format": "bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "outtmpl": str(output_dir / "track.%(ext)s"),
-        "noplaylist": False,
+        "noplaylist": True,
         "ignoreerrors": True,
         "writethumbnail": embed_art,
-        "concurrent_fragment_downloads": 8,
-        "buffersize": 65536,
-        "socket_timeout": 15,
-        "retries": 3,
-        "fragment_retries": 3,
+        "writesubtitles": False,
+        "writeautomaticsub": False,
+        "concurrent_fragment_downloads": 4,
+        "http_chunk_size": 10485760,
+        "buffersize": 131072,
+        "socket_timeout": 10,
+        "retries": 2,
+        "fragment_retries": 2,
         "quiet": True,
         "no_warnings": True,
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "tv", "web_safari"]}},
         "postprocessors": postprocessors,
-        "postprocessor_args": {"ExtractAudio": ["-threads", "0", "-compression_level", "7"]},
+        "postprocessor_args": {"ExtractAudio": ["-threads", "0", "-compression_level", "9"]},
     }
-    if shutil.which("aria2c"):
-        opts["external_downloader"] = {"default": "aria2c", "dash": "native", "m3u8": "native"}
-        opts["external_downloader_args"] = {
-            "aria2c": [
-                "-x", "8", "-s", "8", "-k", "1M",
-                "--min-split-size=1M",
-                "--max-connection-per-server=8",
-                "--summary-interval=1",
-            ]
-        }
     if progress_hook:
         opts["progress_hooks"] = [progress_hook]
     if postprocessor_hook:

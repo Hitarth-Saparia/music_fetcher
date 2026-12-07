@@ -13,6 +13,17 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5174,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom", "react-router"],
+          "motion-vendor": ["framer-motion"],
+          "ui-vendor": ["lucide-react", "sonner"],
+        },
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     globals: true,

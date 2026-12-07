@@ -272,7 +272,7 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
-    private static boolean isInsideDirectory(File parentDir, File childFile) {
+    static boolean isInsideDirectory(File parentDir, File childFile) {
         if (parentDir == null || childFile == null) return false;
         try {
             String parentCanon = parentDir.getCanonicalPath();
@@ -286,7 +286,7 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
-    private static String normalizeAndValidateUrl(String rawUrl) throws IllegalArgumentException {
+    static String normalizeAndValidateUrl(String rawUrl) throws IllegalArgumentException {
         if (rawUrl == null) {
             throw new IllegalArgumentException("URL must not be empty.");
         }
@@ -324,7 +324,7 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
-    private static String detectSource(String rawUrl) throws IllegalArgumentException {
+    static String detectSource(String rawUrl) throws IllegalArgumentException {
         String safeUrl = normalizeAndValidateUrl(rawUrl);
         try {
             URL parsed = new URL(safeUrl);
@@ -742,7 +742,7 @@ public class MusicFetcherPlugin extends Plugin {
         return new LyricsResult(plain.isEmpty() ? null : plain, synced.isEmpty() ? null : synced);
     }
 
-    private static String sanitizeFileName(String raw, String fallback) {
+    static String sanitizeFileName(String raw, String fallback) {
         String source = (raw == null || raw.trim().isEmpty()) ? fallback : raw.trim();
         String cleaned = source
                 .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ")

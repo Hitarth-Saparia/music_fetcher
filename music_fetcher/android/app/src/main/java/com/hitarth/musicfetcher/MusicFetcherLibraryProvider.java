@@ -48,6 +48,15 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
         return new File(ctx.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "music_fetcher");
     }
 
+    private boolean isAuthorizedCaller() {
+        String caller = getCallingPackage();
+        Context ctx = getContext();
+        if (caller == null || ctx == null) {
+            return true;
+        }
+        return caller.equals(ctx.getPackageName()) || "com.hitarth.musicplayer".equals(caller);
+    }
+
     @Override
     public Cursor query(
             Uri uri,
@@ -56,6 +65,9 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
             String[] selectionArgs,
             String sortOrder
     ) {
+        if (!isAuthorizedCaller()) {
+            throw new SecurityException("Unauthorized caller");
+        }
         String path = uri.getPath();
         if (path == null || !path.startsWith("/snapshot")) {
             return new MatrixCursor(new String[]{"json"});
@@ -155,6 +167,9 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
                 if (filename.isEmpty()) continue;
 
                 File mp3File = new File(jobDir, filename);
+                if (!mp3File.getCanonicalPath().startsWith(jobDir.getCanonicalPath() + File.separator)) {
+                    continue;
+                }
                 if (!mp3File.isFile() || mp3File.length() <= 0) continue;
 
                 String relPath = jobDir.getName() + "/" + filename;
@@ -307,6 +322,9 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (!isAuthorizedCaller()) {
+            throw new SecurityException("Unauthorized caller");
+        }
         if (!"r".equals(mode)) {
             throw new SecurityException("Read-only provider");
         }

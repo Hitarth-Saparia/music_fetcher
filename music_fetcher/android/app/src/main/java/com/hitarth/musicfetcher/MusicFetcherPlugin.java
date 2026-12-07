@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -53,6 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.concurrent.atomic.AtomicReference;
@@ -79,6 +81,18 @@ public class MusicFetcherPlugin extends Plugin {
     private volatile boolean initialized = false;
     private volatile boolean updatedThisSession = false;
     private volatile boolean preferFallbackClient = false;
+
+    @Override
+    public void load() {
+        super.load();
+        executor.execute(() -> {
+            try {
+                ensureInitialized();
+                ensureYtDlpUpdatedOnce();
+            } catch (Throwable ignored) {
+            }
+        });
+    }
 
     private static class TrackMeta {
         final String id;
@@ -190,18 +204,51 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
-    private static String detectSource(String rawUrl) throws IllegalArgumentException {
+    static boolean isInsideDirectory(File parentDir, File childFile) {
+        if (parentDir == null || childFile == null) return false;
         try {
-            URL parsed = new URL(rawUrl.trim());
+            String parentCanon = parentDir.getCanonicalPath();
+            String childCanon = childFile.getCanonicalPath();
+            if (!parentCanon.endsWith(File.separator)) {
+                parentCanon = parentCanon + File.separator;
+            }
+            return childCanon.startsWith(parentCanon);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    static String normalizeAndValidateUrl(String rawUrl) throws IllegalArgumentException {
+        if (rawUrl == null) {
+            throw new IllegalArgumentException("URL must not be empty.");
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty() || trimmed.length() > 2048) {
+            throw new IllegalArgumentException("Invalid URL length.");
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (Character.isWhitespace(ch) || ch < 0x20 || ch == '"' || ch == '\'' || ch == '`' || ch == '$') {
+                throw new IllegalArgumentException("URL contains unsafe characters.");
+            }
+        }
+        try {
+            URL parsed = new URL(trimmed);
             String protocol = parsed.getProtocol().toLowerCase(Locale.US);
             if (!"http".equals(protocol) && !"https".equals(protocol)) {
                 throw new IllegalArgumentException("URL must be an http(s) link.");
+            }
+            if (parsed.getUserInfo() != null && !parsed.getUserInfo().isEmpty()) {
+                throw new IllegalArgumentException("URLs with embedded credentials are not allowed.");
             }
             String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase(Locale.US);
             if (!ALLOWED_HOSTS.contains(host)) {
                 throw new IllegalArgumentException("Only youtube.com, youtu.be, and open.spotify.com URLs are supported.");
             }
-            return "open.spotify.com".equals(host) ? "spotify" : "youtube";
+            if ("http".equals(protocol)) {
+                return "https://" + trimmed.substring(7);
+            }
+            return trimmed;
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -209,27 +256,75 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
+    static String detectSource(String rawUrl) throws IllegalArgumentException {
+        String safeUrl = normalizeAndValidateUrl(rawUrl);
+        try {
+            URL parsed = new URL(safeUrl);
+            String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase(Locale.US);
+            return "open.spotify.com".equals(host) ? "spotify" : "youtube";
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid URL format.");
+        }
+    }
+
     private static String httpGetString(String targetUrl) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
-        conn.setRequestMethod("GET");
-        conn.setConnectTimeout(12000);
-        conn.setReadTimeout(12000);
-        conn.setInstanceFollowRedirects(true);
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36");
-        int status = conn.getResponseCode();
-        if (status < 200 || status >= 300) {
-            throw new RuntimeException("HTTP " + status + " from " + targetUrl);
-        }
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append('\n');
+        String current = targetUrl;
+        for (int redirect = 0; redirect < 4; redirect++) {
+            URL parsed = new URL(current);
+            if (!"https".equalsIgnoreCase(parsed.getProtocol())) {
+                throw new SecurityException("Blocked non-HTTPS network request");
             }
-            return sb.toString();
-        } finally {
-            conn.disconnect();
+            HttpURLConnection conn = (HttpURLConnection) parsed.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(10000);
+            conn.setReadTimeout(10000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36");
+            int status = conn.getResponseCode();
+            if (status >= 300 && status < 400) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (loc == null || loc.trim().isEmpty()) {
+                    throw new RuntimeException("Invalid redirect from server");
+                }
+                current = new URL(parsed, loc.trim()).toString();
+                continue;
+            }
+            if (status < 200 || status >= 300) {
+                conn.disconnect();
+                throw new RuntimeException("HTTP " + status + " from " + current);
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder();
+                char[] chunk = new char[4096];
+                int totalChars = 0;
+                int read;
+                while ((read = reader.read(chunk)) != -1) {
+                    totalChars += read;
+                    if (totalChars > 2 * 1024 * 1024) {
+                        throw new SecurityException("Response size exceeds 2MB safety cap");
+                    }
+                    sb.append(chunk, 0, read);
+                }
+                return sb.toString();
+            } finally {
+                conn.disconnect();
+            }
         }
+        throw new RuntimeException("Too many HTTP redirects");
+    }
+
+    private static String extractYouTubeVideoId(String rawUrl) {
+        if (rawUrl == null || rawUrl.contains("list=")) {
+            return null;
+        }
+        Matcher shortMatch = Pattern.compile("youtu\\.be/([A-Za-z0-9_-]{11})").matcher(rawUrl);
+        if (shortMatch.find()) return shortMatch.group(1);
+        Matcher queryMatch = Pattern.compile("[?&]v=([A-Za-z0-9_-]{11})").matcher(rawUrl);
+        if (queryMatch.find()) return queryMatch.group(1);
+        Matcher pathMatch = Pattern.compile("youtube\\.com/(?:shorts|live|embed)/([A-Za-z0-9_-]{11})").matcher(rawUrl);
+        if (pathMatch.find()) return pathMatch.group(1);
+        return null;
     }
 
     private static String optNullableString(JSONObject obj, String key, String fallback) {
@@ -239,15 +334,47 @@ public class MusicFetcherPlugin extends Plugin {
     }
 
     private ResolvedData resolveYouTube(String url) throws Exception {
+        String safeUrl = normalizeAndValidateUrl(url);
+        String fastVideoId = extractYouTubeVideoId(safeUrl);
+        if (fastVideoId != null) {
+            try {
+                String canonicalWatchUrl = "https://www.youtube.com/watch?v=" + fastVideoId;
+                String oembedJson = httpGetString(
+                        "https://www.youtube.com/oembed?url="
+                                + URLEncoder.encode(canonicalWatchUrl, "UTF-8")
+                                + "&format=json"
+                );
+                JSONObject oembed = new JSONObject(oembedJson);
+                String title = optNullableString(oembed, "title", "YouTube Audio");
+                String artist = optNullableString(oembed, "author_name", "YouTube");
+                String thumb = optNullableString(
+                        oembed,
+                        "thumbnail_url",
+                        "https://i.ytimg.com/vi/" + fastVideoId + "/hqdefault.jpg"
+                );
+                List<TrackMeta> fastItems = new ArrayList<>();
+                fastItems.add(new TrackMeta(fastVideoId, title, artist, 0, thumb, canonicalWatchUrl));
+                return new ResolvedData("youtube", "video", title, thumb, fastItems);
+            } catch (Exception fastErr) {
+                Log.w(TAG, "YouTube fast oEmbed skipped, using yt-dlp: " + fastErr.getMessage());
+            }
+        }
+
         ensureInitialized();
-        YoutubeDLRequest request = new YoutubeDLRequest(url);
+        YoutubeDLRequest request = new YoutubeDLRequest(safeUrl);
         request.addOption("--dump-single-json");
         request.addOption("--flat-playlist");
         request.addOption("--playlist-end", "100");
-        request.addOption("--socket-timeout", "15");
+        request.addOption("--socket-timeout", "10");
         request.addOption("--no-warnings");
+        request.addOption("--no-check-formats");
+        request.addOption("--ignore-no-formats-error");
+        request.addOption("--no-write-subs");
+        request.addOption("--no-write-auto-subs");
+        request.addOption("--no-exec");
         request.addOption("--skip-download");
         request.addOption("--ignore-errors");
+        request.addOption("--extractor-args", "youtube:player_client=android_vr,tv");
 
         YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
         String out = response.getOut();
@@ -540,7 +667,7 @@ public class MusicFetcherPlugin extends Plugin {
         return new LyricsResult(plain.isEmpty() ? null : plain, synced.isEmpty() ? null : synced);
     }
 
-    private static String sanitizeFileName(String raw, String fallback) {
+    static String sanitizeFileName(String raw, String fallback) {
         String source = (raw == null || raw.trim().isEmpty()) ? fallback : raw.trim();
         String cleaned = source
                 .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ")
@@ -874,6 +1001,17 @@ public class MusicFetcherPlugin extends Plugin {
                     return;
                 }
                 File f = new File(path);
+                Context appCtx = getContext() != null ? getContext().getApplicationContext() : null;
+                boolean inAppStorage = appCtx != null && (
+                        isInsideDirectory(appCtx.getFilesDir(), f)
+                                || isInsideDirectory(appCtx.getCacheDir(), f)
+                                || (appCtx.getExternalFilesDir(null) != null
+                                    && isInsideDirectory(appCtx.getExternalFilesDir(null), f))
+                );
+                if (!inAppStorage) {
+                    call.reject("Blocked unsafe path outside app storage");
+                    return;
+                }
                 if (!f.exists()) {
                     call.reject("File not found");
                     return;
@@ -885,8 +1023,9 @@ public class MusicFetcherPlugin extends Plugin {
                 );
                 File sharedCopy = f;
                 if (musicDir.exists() || musicDir.mkdirs()) {
-                    File dest = new File(musicDir, f.getName());
-                    if (!f.getAbsolutePath().equals(dest.getAbsolutePath()) && !dest.exists()) {
+                    String safeName = sanitizeFileName(f.getName().replaceFirst("(?i)\\.mp3$", ""), "Track") + ".mp3";
+                    File dest = new File(musicDir, safeName);
+                    if (!f.getCanonicalPath().equals(dest.getCanonicalPath()) && !dest.exists()) {
                         copyFileBytes(f, dest);
                     }
                     if (dest.exists()) {
@@ -985,6 +1124,9 @@ public class MusicFetcherPlugin extends Plugin {
     public void startDownload(PluginCall call) {
         String url = call.getString("url", "").trim();
         String quality = call.getString("quality", "320");
+        if (quality == null || (!"128".equals(quality) && !"192".equals(quality) && !"320".equals(quality))) {
+            quality = "320";
+        }
         boolean embedArt = Boolean.TRUE.equals(call.getBoolean("embed_art", true));
         JSArray itemIdsArr = call.getArray("item_ids");
         String collectionTitle = call.getString("collection_title", null);
@@ -998,11 +1140,14 @@ public class MusicFetcherPlugin extends Plugin {
 
         final String source;
         try {
+            url = normalizeAndValidateUrl(url);
             source = detectSource(url);
         } catch (IllegalArgumentException e) {
             call.reject(e.getMessage());
             return;
         }
+        final String safeUrl = url;
+        final String safeQuality = quality;
 
         final Set<String> selectedIds = new HashSet<>();
         if (itemIdsArr != null) {
@@ -1041,7 +1186,7 @@ public class MusicFetcherPlugin extends Plugin {
         call.resolve(immediate);
 
         executor.execute(() -> runDownloadJob(
-                state, url, quality, embedArt, selectedIds, providedItems,
+                state, safeUrl, safeQuality, embedArt, selectedIds, providedItems,
                 collectionTitle, collectionType, collectionThumbnail
         ));
     }
@@ -1081,15 +1226,20 @@ public class MusicFetcherPlugin extends Plugin {
             req.addOption("--embed-thumbnail");
         }
         req.addOption("--no-playlist");
+        req.addOption("--no-write-subs");
+        req.addOption("--no-write-auto-subs");
+        req.addOption("--no-exec");
+        req.addOption("--no-check-formats");
         req.addOption("--newline");
         req.addOption("--no-warnings");
         req.addOption("--no-mtime");
-        req.addOption("-N", "8");
-        req.addOption("--buffer-size", "64K");
-        req.addOption("--socket-timeout", "15");
-        req.addOption("--retries", "3");
-        req.addOption("--fragment-retries", "3");
-        req.addOption("--postprocessor-args", "ExtractAudio:-threads 0 -compression_level 7");
+        req.addOption("-N", "4");
+        req.addOption("--http-chunk-size", "10485760");
+        req.addOption("--buffer-size", "256K");
+        req.addOption("--socket-timeout", "10");
+        req.addOption("--retries", "2");
+        req.addOption("--fragment-retries", "2");
+        req.addOption("--postprocessor-args", "ExtractAudio:-threads 0 -compression_level 9");
         if (forceIpv4) {
             req.addOption("--force-ipv4");
         }
@@ -1301,9 +1451,16 @@ public class MusicFetcherPlugin extends Plugin {
                     futures.add(workerPool.submit(() -> {
                         File stageDir = new File(musicRoot, "stage_" + idx);
                         try {
-                            String targetQuery = "spotify".equals(state.source)
-                                    ? "ytsearch1:" + item.artist + " - " + item.title + " audio"
-                                    : (item.url != null && !item.url.isEmpty() ? item.url : url);
+                            String targetQuery;
+                            if ("spotify".equals(state.source)) {
+                                String cleanSearch = (item.artist + " - " + item.title)
+                                        .replaceAll("[\\p{Cntrl}\"'`$\\\\]+", " ")
+                                        .trim();
+                                targetQuery = "ytsearch1:" + cleanSearch + " audio";
+                            } else {
+                                String rawItemUrl = (item.url != null && !item.url.isEmpty()) ? item.url : url;
+                                targetQuery = normalizeAndValidateUrl(rawItemUrl);
+                            }
 
                             Future<LyricsResult> lyricsFuture = "spotify".equals(state.source)
                                     ? executor.submit(() -> fetchSpotifyLyrics(item.title, item.artist, item.duration))
@@ -1316,15 +1473,11 @@ public class MusicFetcherPlugin extends Plugin {
                             String outputTemplate = stageDir.getAbsolutePath() + "/audio.%(ext)s";
                             String processId = state.jobId + "-" + idx;
 
-                            YoutubeDLRequest primaryReq = preferFallbackClient
-                                    ? buildAudioRequest(
-                                            targetQuery, quality, embedArt, outputTemplate,
-                                            "bestaudio/best", "tv,web_embedded,mweb", true
-                                    )
-                                    : buildAudioRequest(
-                                            targetQuery, quality, embedArt, outputTemplate,
-                                            "bestaudio/best", null, false
-                                    );
+                            String primaryClients = preferFallbackClient ? "web_safari,mweb" : "android_vr,tv";
+                            YoutubeDLRequest primaryReq = buildAudioRequest(
+                                    targetQuery, quality, embedArt, outputTemplate,
+                                    "bestaudio[ext=m4a]/bestaudio/best", primaryClients, false
+                            );
 
                             try {
                                 executeWithProgress(primaryReq, processId, state, idx, item.duration, trackProgress);
@@ -1332,28 +1485,29 @@ public class MusicFetcherPlugin extends Plugin {
                                 if (!isRetryable403(firstErr)) {
                                     throw firstErr;
                                 }
-                                Log.w(TAG, "Primary client hit 403/block, updating yt-dlp and retrying: " + firstErr.getMessage());
+                                Log.w(TAG, "Primary client hit 403/block, retrying fallback client: " + firstErr.getMessage());
                                 cleanTempPartials(stageDir);
-                                ensureYtDlpUpdatedOnce();
                                 trackProgress.set(idx, Math.max(trackProgress.get(idx), 10));
                                 updateAggregateProgress(state, trackProgress, "downloading");
 
                                 YoutubeDLRequest fallbackReq1 = buildAudioRequest(
                                         targetQuery, quality, embedArt, outputTemplate,
-                                        "bestaudio/best", "tv,web_embedded,mweb", true
+                                        "bestaudio[ext=m4a]/bestaudio/best",
+                                        preferFallbackClient ? "android_vr,tv" : "web_safari,mweb",
+                                        false
                                 );
                                 try {
                                     executeWithProgress(fallbackReq1, processId + "-r1", state, idx, item.duration, trackProgress);
-                                    preferFallbackClient = true;
+                                    preferFallbackClient = !preferFallbackClient;
                                 } catch (Exception secondErr) {
                                     if (!isRetryable403(secondErr)) {
                                         throw secondErr;
                                     }
-                                    Log.w(TAG, "Fallback client 1 hit 403, trying web_safari/android_vr: " + secondErr.getMessage());
+                                    Log.w(TAG, "Fallback client 1 hit 403, trying tv,web_embedded: " + secondErr.getMessage());
                                     cleanTempPartials(stageDir);
                                     YoutubeDLRequest fallbackReq2 = buildAudioRequest(
                                             targetQuery, quality, embedArt, outputTemplate,
-                                            "bestaudio[ext=m4a]/bestaudio/best", "web_safari,android_vr", true
+                                            "bestaudio/best", "tv,web_embedded", false
                                     );
                                     executeWithProgress(fallbackReq2, processId + "-r2", state, idx, item.duration, trackProgress);
                                 }
@@ -1372,8 +1526,9 @@ public class MusicFetcherPlugin extends Plugin {
                                 LyricsResult lyricsRes = null;
                                 if (lyricsFuture != null) {
                                     try {
-                                        lyricsRes = lyricsFuture.get();
+                                        lyricsRes = lyricsFuture.get(1800, TimeUnit.MILLISECONDS);
                                     } catch (Exception ignored) {
+                                        lyricsFuture.cancel(true);
                                     }
                                 }
 

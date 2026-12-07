@@ -5,8 +5,8 @@ const config: CapacitorConfig = {
   appName: "music_fetcher",
   webDir: "dist",
   server: {
-    androidScheme: "http",
-    cleartext: true,
+    androidScheme: "https",
+    cleartext: false,
   },
   plugins: {
     StatusBar: {

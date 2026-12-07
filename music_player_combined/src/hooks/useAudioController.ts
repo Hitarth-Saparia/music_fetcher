@@ -10,6 +10,8 @@ import { usePlayerStore } from "@/store/usePlayerStore";
  * and HTML5 Audio fallback on Web/Desktop browsers.
  */
 export function useAudioController(): void {
+  const isAndroidNative =
+    Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
   const htmlAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastCommandIdRef = useRef<number>(0);
   const prevPlayingRef = useRef<boolean>(false);
@@ -24,6 +26,7 @@ export function useAudioController(): void {
     (s) => s.syncNativeTrackChange
   );
   const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
   // Sync downloaded tracks & playlists silently on launch and on resume
@@ -43,7 +46,7 @@ export function useAudioController(): void {
 
   // Attach native playback event listeners on Android
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!isAndroidNative) return;
     const handles: Array<{ remove: () => Promise<void> }> = [];
     let disposed = false;
 
@@ -85,7 +88,7 @@ export function useAudioController(): void {
 
   // Keep Android background service queue + repeat mode synchronized so lockscreen/screen-off works offline
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!isAndroidNative) return;
     const trackMap = new Map(tracks.map((t) => [t.id, t]));
     const payload = player.queueIds
       .map((id) => trackMap.get(id))
@@ -106,18 +109,18 @@ export function useAudioController(): void {
       currentIndex: player.currentIndex,
       repeatMode: player.repeat,
     }).catch(() => undefined);
-  }, [player.currentIndex, player.queueIds, player.repeat, tracks]);
+  }, [isAndroidNative, player.currentIndex, player.queueIds, player.repeat, tracks]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || player.queueIds.length === 0) return;
+    if (!isAndroidNative || player.queueIds.length === 0) return;
     void MusicPlayerNative.setRepeatMode({ repeatMode: player.repeat }).catch(
       () => undefined
     );
-  }, [player.queueIds.length, player.repeat]);
+  }, [isAndroidNative, player.queueIds.length, player.repeat]);
 
-  // Initialize HTML5 Audio fallback on Web/Browser
+  // Initialize HTML5 Audio + MediaSession controls on iOS and Web/Desktop browsers
   useEffect(() => {
-    if (Capacitor.isNativePlatform()) return;
+    if (isAndroidNative) return;
     const audio = new Audio();
     audio.preload = "metadata";
     htmlAudioRef.current = audio;
@@ -138,6 +141,28 @@ export function useAudioController(): void {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
 
+    if ("mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.setActionHandler("play", () => {
+          void audio.play().catch(() => undefined);
+        });
+        navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+        navigator.mediaSession.setActionHandler("previoustrack", () =>
+          prevTrack()
+        );
+        navigator.mediaSession.setActionHandler("nexttrack", () =>
+          nextTrack(false)
+        );
+        navigator.mediaSession.setActionHandler("seekto", (details) => {
+          if (typeof details.seekTime === "number") {
+            audio.currentTime = details.seekTime;
+          }
+        });
+      } catch {
+        // Ignore unsupported actions in older WebViews
+      }
+    }
+
     return () => {
       audio.pause();
       audio.removeEventListener("timeupdate", onTimeUpdate);
@@ -146,7 +171,7 @@ export function useAudioController(): void {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
     };
-  }, [nextTrack, setIsPlaying, setPlaybackProgress]);
+  }, [isAndroidNative, nextTrack, prevTrack, setIsPlaying, setPlaybackProgress]);
 
   // Handle new track start command without racing with togglePlayPause
   useEffect(() => {
@@ -155,7 +180,7 @@ export function useAudioController(): void {
     lastCommandIdRef.current = player.activeCommandId;
     prevPlayingRef.current = true;
 
-    if (Capacitor.isNativePlatform()) {
+    if (isAndroidNative) {
       void MusicPlayerNative.playTrack({
         trackId: track.id,
         uri: track.playbackUri,
@@ -175,8 +200,19 @@ export function useAudioController(): void {
       audio.src = track.playbackUri;
       audio.currentTime = 0;
       void audio.play().catch(() => setIsPlaying(false));
+      if ("mediaSession" in navigator && typeof MediaMetadata !== "undefined") {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          artist: track.artist,
+          album: track.album || track.playlistTitle || "Downloaded Music",
+          artwork: track.thumbnail
+            ? [{ src: track.thumbnail, sizes: "512x512", type: "image/jpeg" }]
+            : [],
+        });
+      }
     }
   }, [
+    isAndroidNative,
     player.activeCommandId,
     player.currentIndex,
     player.currentTrackId,
@@ -191,7 +227,7 @@ export function useAudioController(): void {
     if (player.isPlaying === prevPlayingRef.current) return;
     prevPlayingRef.current = player.isPlaying;
 
-    if (Capacitor.isNativePlatform()) {
+    if (isAndroidNative) {
       if (player.isPlaying) {
         void MusicPlayerNative.resume();
       } else {
@@ -205,19 +241,19 @@ export function useAudioController(): void {
         audio.pause();
       }
     }
-  }, [player.currentTrackId, player.isPlaying, setIsPlaying]);
+  }, [isAndroidNative, player.currentTrackId, player.isPlaying, setIsPlaying]);
 
   // Handle Seek commands
   useEffect(() => {
     if (player.pendingSeekSec === null) return;
     const sec = player.pendingSeekSec;
     clearPendingSeek();
-    if (Capacitor.isNativePlatform()) {
+    if (isAndroidNative) {
       void MusicPlayerNative.seekTo({ positionSec: sec });
     } else if (htmlAudioRef.current) {
       htmlAudioRef.current.currentTime = sec;
     }
-  }, [clearPendingSeek, player.pendingSeekSec]);
+  }, [clearPendingSeek, isAndroidNative, player.pendingSeekSec]);
 
   // Handle timed sleep timer
   useEffect(() => {

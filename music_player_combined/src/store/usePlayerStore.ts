@@ -45,6 +45,26 @@ export interface PlayerStore {
   setNowPlayingOpen: (open: boolean) => void;
 
   syncDownloads: (promptPermission?: boolean) => Promise<number>;
+  addTracksFromFetcher: (
+    tracks: Array<{
+      id: string;
+      filename: string;
+      title: string;
+      artist: string;
+      duration: number;
+      sizeBytes?: number;
+      thumbnail: string | null;
+      audioUrl: string;
+      localUri?: string;
+      source: "youtube" | "spotify";
+      addedAt: number;
+      lyrics?: string | null;
+      collectionTitle?: string | null;
+      collectionType?: "album" | "playlist" | null;
+      collectionThumbnail?: string | null;
+      jobId?: string;
+    }>
+  ) => void;
   importLocalFiles: (files: FileList) => number;
 
   playPlaylist: (trackIds: string[], startTrackId?: string, forceShuffle?: boolean) => void;
@@ -143,7 +163,7 @@ export const usePlayerStore = create<PlayerStore>()(
           let musicFetcherInstalled = true;
           let permissionMissing = false;
 
-          if (Capacitor.isNativePlatform()) {
+          if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
             const res = await MusicPlayerNative.syncLibrary({
               includeAllDeviceAudio: get().includeAllDeviceAudio,
               promptPermission,
@@ -235,13 +255,19 @@ export const usePlayerStore = create<PlayerStore>()(
           }
 
           set((state) => {
-            // Preserve local blob-imported tracks in Web mode
-            const localImports = Capacitor.isNativePlatform()
-              ? []
-              : state.tracks.filter((t) => t.source === "local");
+            // Preserve local blob-imported tracks on Web and offline Directory.Data tracks on iOS
+            const keepClientTracks =
+              Capacitor.getPlatform() === "android"
+                ? []
+                : state.tracks.filter(
+                    (t) =>
+                      t.source === "local" ||
+                      (Capacitor.getPlatform() === "ios" &&
+                        t.source === "music_fetcher")
+                  );
             const merged = [...incomingTracks];
             const existingIds = new Set(merged.map((t) => t.id));
-            for (const local of localImports) {
+            for (const local of keepClientTracks) {
               if (!existingIds.has(local.id)) merged.push(local);
             }
             return {
@@ -258,6 +284,66 @@ export const usePlayerStore = create<PlayerStore>()(
         } finally {
           set({ isSyncing: false });
         }
+      },
+
+      addTracksFromFetcher: (fetcherTracks) => {
+        if (!fetcherTracks.length) return;
+        const mapped: Track[] = fetcherTracks.map((t) => {
+          const playable =
+            t.localUri && Capacitor.isNativePlatform()
+              ? Capacitor.convertFileSrc(t.localUri)
+              : t.audioUrl;
+          const playlistId =
+            t.collectionTitle && t.jobId ? `pl-${t.jobId}` : null;
+          return {
+            id: t.id,
+            filename: t.filename,
+            title: t.title,
+            artist: t.artist,
+            album: t.collectionTitle ?? null,
+            duration: t.duration || 0,
+            sizeBytes: t.sizeBytes,
+            thumbnail: t.thumbnail,
+            lyrics: t.lyrics ?? null,
+            playbackUri: playable,
+            source: "music_fetcher",
+            playlistId,
+            playlistTitle: t.collectionTitle ?? null,
+            addedAt: t.addedAt,
+          };
+        });
+        set((state) => {
+          const existing = new Set(state.tracks.map((x) => x.id));
+          const fresh = mapped.filter((x) => !existing.has(x.id));
+          if (fresh.length === 0) return state;
+          const firstWithCol = fetcherTracks.find(
+            (t) => t.collectionTitle && t.jobId
+          );
+          let nextPlaylists = state.syncedPlaylists;
+          if (firstWithCol?.collectionTitle && firstWithCol.jobId) {
+            const plId = `pl-${firstWithCol.jobId}`;
+            const plTrackIds = mapped.map((m) => m.id);
+            const existsPl = state.syncedPlaylists.some((p) => p.id === plId);
+            if (!existsPl) {
+              nextPlaylists = [
+                {
+                  id: plId,
+                  title: firstWithCol.collectionTitle,
+                  type: firstWithCol.collectionType === "album" ? "album" : "playlist",
+                  thumbnail: firstWithCol.collectionThumbnail ?? mapped[0]?.thumbnail ?? null,
+                  source: "music_fetcher",
+                  createdAt: Date.now(),
+                  trackIds: plTrackIds,
+                },
+                ...state.syncedPlaylists,
+              ];
+            }
+          }
+          return {
+            tracks: [...fresh, ...state.tracks],
+            syncedPlaylists: nextPlaylists,
+          };
+        });
       },
 
       importLocalFiles: (files) => {

@@ -369,12 +369,12 @@ export const CloudShader = ({
     ).matches;
 
     const resize = () => {
-      // Keep crisp 1.5x mobile DPR within a 750K-pixel budget for silky-smooth 60 FPS drift without blocky stepping
-      const rawDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // Cap DPR & 550K pixel budget for silky 60/120Hz mobile scrolling without GPU stalls
+      const rawDpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const cssPixels = Math.max(1, width * height);
-      const maxPixels = 750_000;
+      const maxPixels = 550_000;
       const scale =
         cssPixels * rawDpr * rawDpr > maxPixels
           ? Math.sqrt(maxPixels / cssPixels)
@@ -397,7 +397,10 @@ export const CloudShader = ({
     let last = performance.now();
     let elapsed = 0;
     const draw = (now: number) => {
-      if (!running) return;
+      if (!running || document.hidden) {
+        frame = 0;
+        return;
+      }
       const p = paramsRef.current;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
@@ -422,10 +425,22 @@ export const CloudShader = ({
       frame = requestAnimationFrame(draw);
     };
 
-    frame = requestAnimationFrame(draw);
+    const onVisibility = () => {
+      if (!document.hidden && running && frame === 0) {
+        last = performance.now();
+        paramsRef.current.dirty = true;
+        frame = requestAnimationFrame(draw);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    if (!document.hidden) {
+      frame = requestAnimationFrame(draw);
+    }
 
     return () => {
       running = false;
+      document.removeEventListener("visibilitychange", onVisibility);
       cancelAnimationFrame(frame);
       observer.disconnect();
       canvas.removeEventListener("webglcontextlost", handleContextLost);

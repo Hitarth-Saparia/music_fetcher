@@ -5,12 +5,15 @@ type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const theme = useAppStore((s) => s.theme);
+  const topOffset = "calc(var(--mp-safe-top, env(safe-area-inset-top, 0px)) + 12px)";
 
   return (
     <Sonner
       theme={theme}
       position="top-center"
-      offset={68}
+      duration={2500}
+      offset={{ top: topOffset, left: "16px", right: "16px" }}
+      mobileOffset={{ top: topOffset, left: "16px", right: "16px" }}
       className="toaster group"
       toastOptions={{
         classNames: {

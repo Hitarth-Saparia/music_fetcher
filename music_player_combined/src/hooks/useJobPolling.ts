@@ -184,6 +184,7 @@ export function useJobPolling(): void {
 
           if (tracks.length > 0) {
             addLibraryTracks(tracks);
+            usePlayerStore.getState().addTracksFromFetcher(tracks);
             void usePlayerStore.getState().syncDownloads(false);
             if (
               Capacitor.isNativePlatform() &&

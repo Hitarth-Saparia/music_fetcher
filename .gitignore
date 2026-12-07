@@ -22,4 +22,9 @@ music_fetcher/server/downloads/
 # iOS Pods
 */ios/App/Pods/
 
+# Android signing secrets
+*.jks
+*.keystore
+*/android/keystore.properties
+
 .DS_Store

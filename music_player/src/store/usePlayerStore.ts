@@ -139,7 +139,7 @@ export const usePlayerStore = create<PlayerStore>()(
           let musicFetcherInstalled = true;
           let permissionMissing = false;
 
-          if (Capacitor.isNativePlatform()) {
+          if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
             const res = await MusicPlayerNative.syncLibrary({
               includeAllDeviceAudio: get().includeAllDeviceAudio,
               promptPermission,
@@ -231,10 +231,11 @@ export const usePlayerStore = create<PlayerStore>()(
           }
 
           set((state) => {
-            // Preserve local blob-imported tracks in Web mode
-            const localImports = Capacitor.isNativePlatform()
-              ? []
-              : state.tracks.filter((t) => t.source === "local");
+            // Preserve local blob-imported tracks on Web and iOS
+            const localImports =
+              Capacitor.getPlatform() === "android"
+                ? []
+                : state.tracks.filter((t) => t.source === "local");
             const merged = [...incomingTracks];
             const existingIds = new Set(merged.map((t) => t.id));
             for (const local of localImports) {

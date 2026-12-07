@@ -126,7 +126,7 @@ export function SettingsPage() {
             />
           </label>
 
-          {!Capacitor.isNativePlatform() && (
+          {Capacitor.getPlatform() !== "android" && (
             <>
               <form
                 onSubmit={async (e) => {

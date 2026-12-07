@@ -168,11 +168,15 @@
   }
 
   .safe-top {
-    padding-top: max(var(--mf-gutter-lg), env(safe-area-inset-top, 0px));
+    padding-top: max(var(--mf-gutter-lg), var(--mp-safe-top, env(safe-area-inset-top, 0px)));
   }
 
   .safe-bottom {
-    padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+    padding-bottom: max(0.625rem, var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  [data-sonner-toaster][data-y-position="top"] {
+    top: calc(var(--mp-safe-top, env(safe-area-inset-top, 0px)) + 12px) !important;
   }
 }
 

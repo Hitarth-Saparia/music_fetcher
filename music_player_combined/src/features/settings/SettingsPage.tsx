@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Capacitor } from "@capacitor/core";
+import { Share } from "@capacitor/share";
 import { Cpu, Download, FolderOpen, HardDriveDownload, RefreshCw, Server } from "lucide-react";
 import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
@@ -104,6 +105,24 @@ export function SettingsPage() {
         } else {
           toast.success(summary);
         }
+      } else if (Capacitor.getPlatform() === "ios") {
+        const savedTracks = useAppStore
+          .getState()
+          .library.filter((t) => Boolean(t.localUri));
+        const files = savedTracks
+          .map((t) => t.localUri!)
+          .filter((uri) => uri.startsWith("file://"));
+        if (files.length === 0) {
+          toast.info("No offline tracks to export yet");
+          return;
+        }
+        await Share.share({
+          title: "Back Up Music Library",
+          files,
+        });
+        const summary = `Opened iOS Share sheet for ${files.length} track${files.length === 1 ? "" : "s"}`;
+        setBackupInfo(Date.now(), summary);
+        toast.success(summary);
       } else {
         const exportable = tracks.filter((t) => Boolean(t.playbackUri));
         if (exportable.length === 0) {
@@ -390,23 +409,25 @@ export function SettingsPage() {
         <section className="rounded-2xl mp-card p-4 flex flex-col gap-4">
           <h2 className="text-sm font-bold text-ink">Library Sources</h2>
 
-          <label className="flex items-center justify-between cursor-pointer gap-3">
-            <div>
-              <p className="text-sm text-ink">Include All Device Audio</p>
-              <p className="text-xs text-inkMuted">
-                When off, shows only tracks downloaded via music_fetcher
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={includeAllDeviceAudio}
-              onChange={async (e) => {
-                setIncludeAllDeviceAudio(e.target.checked);
-                await syncDownloads();
-              }}
-              className="w-4 h-4 accent-[var(--mp-accent)]"
-            />
-          </label>
+          {isAndroidNative && (
+            <label className="flex items-center justify-between cursor-pointer gap-3">
+              <div>
+                <p className="text-sm text-ink">Include All Device Audio</p>
+                <p className="text-xs text-inkMuted">
+                  When off, shows only tracks downloaded via music_fetcher
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={includeAllDeviceAudio}
+                onChange={async (e) => {
+                  setIncludeAllDeviceAudio(e.target.checked);
+                  await syncDownloads();
+                }}
+                className="w-4 h-4 accent-[var(--mp-accent)]"
+              />
+            </label>
+          )}
 
           {(!isAndroidNative || executionMode === "server") && (
             <form
@@ -438,7 +459,7 @@ export function SettingsPage() {
             </form>
           )}
 
-          {!Capacitor.isNativePlatform() && (
+          {!isAndroidNative && (
             <label className="rounded-xl mp-elevated px-4 py-3 text-xs font-semibold text-ink inline-flex items-center gap-2 cursor-pointer w-fit">
               <FolderOpen className="w-4 h-4 text-accent" />
               <span>Add Local MP3s / Music Folder</span>
