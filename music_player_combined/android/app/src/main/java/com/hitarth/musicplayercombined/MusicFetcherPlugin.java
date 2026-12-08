@@ -193,6 +193,9 @@ public class MusicFetcherPlugin extends Plugin {
         volatile List<JSObject> files = new ArrayList<>();
         volatile int completedCount = 0;
         volatile int totalCount = 0;
+        volatile List<TrackMeta> trackTargets = Collections.emptyList();
+        volatile AtomicIntegerArray trackProgressRef = null;
+        volatile String[] trackStatuses = null;
         volatile boolean cancelled = false;
         final Set<String> activeProcessIds = ConcurrentHashMap.newKeySet();
         volatile Future<?> jobFuture = null;
@@ -228,6 +231,24 @@ public class MusicFetcherPlugin extends Plugin {
             ret.put("quality", state.quality);
             ret.put("completed_count", state.completedCount);
             ret.put("total_count", state.totalCount);
+            List<TrackMeta> targetsSnap = state.trackTargets;
+            AtomicIntegerArray progSnap = state.trackProgressRef;
+            String[] statusSnap = state.trackStatuses;
+            if (targetsSnap != null && targetsSnap.size() > 1 && progSnap != null && statusSnap != null) {
+                JSArray tpArr = new JSArray();
+                int count = Math.min(targetsSnap.size(), Math.min(progSnap.length(), statusSnap.length));
+                for (int i = 0; i < count; i++) {
+                    TrackMeta tm = targetsSnap.get(i);
+                    JSObject tp = new JSObject();
+                    tp.put("id", tm.id);
+                    tp.put("title", tm.title);
+                    tp.put("artist", tm.artist);
+                    tp.put("status", statusSnap[i] != null ? statusSnap[i] : "queued");
+                    tp.put("progress", progSnap.get(i));
+                    tpArr.put(tp);
+                }
+                ret.put("track_progress", tpArr);
+            }
             return ret;
         }
     }
@@ -1349,16 +1370,19 @@ public class MusicFetcherPlugin extends Plugin {
                 if (92 > trackProgress.get(trackIndex)) {
                     trackProgress.set(trackIndex, 92);
                 }
+                setTrackStatus(state, trackIndex, "tagging");
                 updateAggregateProgress(state, trackProgress, "tagging");
             } else if (safeLine.contains("[ExtractAudio]") || safeLine.contains("[ffmpeg]")) {
                 if (80 > trackProgress.get(trackIndex)) {
                     trackProgress.set(trackIndex, 80);
                 }
+                setTrackStatus(state, trackIndex, "converting");
                 updateAggregateProgress(state, trackProgress, "converting");
             } else if (progress >= 0) {
                 int itemPct = Math.min(78, Math.max(5, Math.round(progress * 0.78f)));
                 if (itemPct > trackProgress.get(trackIndex)) {
                     trackProgress.set(trackIndex, itemPct);
+                    setTrackStatus(state, trackIndex, "downloading");
                     updateAggregateProgress(state, trackProgress, "downloading");
                 }
             } else {
@@ -1369,6 +1393,7 @@ public class MusicFetcherPlugin extends Plugin {
                         int itemPct = Math.min(78, Math.max(5, Math.round(ariaPct * 0.78f)));
                         if (itemPct > trackProgress.get(trackIndex)) {
                             trackProgress.set(trackIndex, itemPct);
+                            setTrackStatus(state, trackIndex, "downloading");
                             updateAggregateProgress(state, trackProgress, "downloading");
                         }
                     } catch (NumberFormatException ignored) {
@@ -1384,6 +1409,7 @@ public class MusicFetcherPlugin extends Plugin {
                             int itemPct = 79 + Math.round(ratio * 12f);
                             if (itemPct > trackProgress.get(trackIndex)) {
                                 trackProgress.set(trackIndex, itemPct);
+                                setTrackStatus(state, trackIndex, "converting");
                                 updateAggregateProgress(state, trackProgress, "converting");
                             }
                         } catch (NumberFormatException ignored) {
@@ -1395,6 +1421,13 @@ public class MusicFetcherPlugin extends Plugin {
             });
         } finally {
             state.activeProcessIds.remove(processId);
+        }
+    }
+
+    private static void setTrackStatus(JobState state, int idx, String status) {
+        String[] statuses = state.trackStatuses;
+        if (statuses != null && idx >= 0 && idx < statuses.length) {
+            statuses[idx] = status;
         }
     }
 
@@ -1488,10 +1521,15 @@ public class MusicFetcherPlugin extends Plugin {
 
             final int totalTargets = Math.max(1, targets.size());
             final AtomicInteger completedCounter = new AtomicInteger(0);
+            final AtomicIntegerArray trackProgress = new AtomicIntegerArray(totalTargets);
+            String[] initStatuses = new String[totalTargets];
+            Arrays.fill(initStatuses, "queued");
             state.totalCount = totalTargets;
             state.completedCount = 0;
+            state.trackTargets = targets;
+            state.trackProgressRef = trackProgress;
+            state.trackStatuses = initStatuses;
             emitJobProgress(state, true);
-            final AtomicIntegerArray trackProgress = new AtomicIntegerArray(totalTargets);
             final List<JSObject> orderedResults = new ArrayList<>(Collections.nCopies(totalTargets, (JSObject) null));
             final Object fileLock = new Object();
             final AtomicReference<Throwable> lastTrackError = new AtomicReference<>();
@@ -1510,8 +1548,10 @@ public class MusicFetcherPlugin extends Plugin {
                         File stageDir = new File(musicRoot, "stage_" + idx);
                         try {
                             if (state.cancelled || Thread.currentThread().isInterrupted()) {
+                                setTrackStatus(state, idx, "cancelled");
                                 return;
                             }
+                            setTrackStatus(state, idx, "downloading");
                             String targetQuery;
                             if ("spotify".equals(state.source)) {
                                 String cleanSearch = (item.artist + " - " + item.title)
@@ -1637,6 +1677,7 @@ public class MusicFetcherPlugin extends Plugin {
                                     fileObj.put("lyrics_filename", lrcFilename);
                                 }
                                 orderedResults.set(idx, fileObj);
+                                setTrackStatus(state, idx, "done");
                                 synchronized (state) {
                                     List<JSObject> currentFiles = new ArrayList<>();
                                     for (JSObject itemObj : orderedResults) {
@@ -1651,7 +1692,10 @@ public class MusicFetcherPlugin extends Plugin {
                                 break;
                             }
                         } catch (Throwable trackErr) {
-                            if (!state.cancelled) {
+                            if (state.cancelled) {
+                                setTrackStatus(state, idx, "cancelled");
+                            } else {
+                                setTrackStatus(state, idx, "failed");
                                 Log.w(TAG, "Track failed (" + item.title + "): " + trackErr.getMessage());
                                 lastTrackError.set(trackErr);
                             }

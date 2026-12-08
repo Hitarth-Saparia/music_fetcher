@@ -113,7 +113,7 @@ interface AppState {
     patch: Partial<
       Pick<
         QueueItem,
-        "status" | "progress" | "error" | "jobId" | "sizeBytes" | "fileCount" | "completedCount" | "totalCount"
+        "status" | "progress" | "error" | "jobId" | "sizeBytes" | "fileCount" | "completedCount" | "totalCount" | "trackProgress"
       >
     >
   ) => void;

@@ -10,7 +10,13 @@ from urllib.parse import quote
 from mutagen import File as MutagenFile
 
 from app.config import DOWNLOADS_DIR
-from app.models import JobStatus, JobStatusResponse, OutputFile, TrackItem
+from app.models import (
+    JobStatus,
+    JobStatusResponse,
+    OutputFile,
+    TrackDownloadProgress,
+    TrackItem,
+)
 from app.providers.spotify import download_spotify, fetch_spotify_lyrics
 from app.providers.youtube import download_youtube
 from app.tagging import tag_audio
@@ -88,6 +94,7 @@ class JobManager:
         files: list[OutputFile] | None = None,
         completed_count: int | None = None,
         total_count: int | None = None,
+        track_progress: list[dict[str, object]] | None = None,
     ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
@@ -108,6 +115,10 @@ class JobManager:
                 data["completed_count"] = max(0, completed_count)
             if total_count is not None:
                 data["total_count"] = max(0, total_count)
+            if track_progress is not None:
+                data["track_progress"] = [
+                    TrackDownloadProgress(**tp).model_dump() for tp in track_progress
+                ]
             updated = JobStatusResponse(**data)
             self._jobs[job_id] = updated
             self._persist_job_locked(updated)
@@ -162,6 +173,9 @@ class JobManager:
                     total_count=total_count,
                 )
 
+            def _on_track_progress(items: list[dict[str, object]]) -> None:
+                self.update_job(job_id, track_progress=items)
+
             if parsed.source == "youtube":
                 downloaded = download_youtube(
                     parsed.url,
@@ -171,6 +185,7 @@ class JobManager:
                     item_ids=item_ids,
                     on_progress=_on_progress,
                     on_counts=_on_counts,
+                    on_track_progress=_on_track_progress,
                     is_cancelled=lambda: self.is_cancelled(job_id),
                 )
             else:
@@ -182,6 +197,7 @@ class JobManager:
                     item_ids=item_ids,
                     on_progress=_on_progress,
                     on_counts=_on_counts,
+                    on_track_progress=_on_track_progress,
                     is_cancelled=lambda: self.is_cancelled(job_id),
                 )
 

@@ -107,6 +107,13 @@ export function PlaylistPreviewPage() {
         progress: 0,
         completedCount: 0,
         totalCount: chosenIds.length,
+        trackProgress: selectedItems.map((t) => ({
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          status: "queued",
+          progress: 0,
+        })),
         createdAt: Date.now(),
       });
 

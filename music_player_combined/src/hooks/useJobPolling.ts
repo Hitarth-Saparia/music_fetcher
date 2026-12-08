@@ -87,13 +87,18 @@ export function useJobPolling(): void {
         typeof data.total_count === "number" && data.total_count > 0
           ? data.total_count
           : queueItem.totalCount;
+      const nextTrackProgress =
+        Array.isArray(data.track_progress) && data.track_progress.length > 0
+          ? data.track_progress
+          : queueItem.trackProgress;
 
       if (
         data.status !== queueItem.status ||
         nextProgress !== queueItem.progress ||
         (data.error ?? null) !== (queueItem.error ?? null) ||
         nextCompleted !== queueItem.completedCount ||
-        nextTotal !== queueItem.totalCount
+        nextTotal !== queueItem.totalCount ||
+        nextTrackProgress !== queueItem.trackProgress
       ) {
         updateQueueItem(queueItem.id, {
           status: data.status,
@@ -101,6 +106,7 @@ export function useJobPolling(): void {
           error: data.error ?? null,
           completedCount: nextCompleted,
           totalCount: nextTotal,
+          trackProgress: nextTrackProgress,
         });
       }
 

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router";
-import { AudioLines, Disc3, PlayCircle, RefreshCw, X } from "lucide-react";
+import { AudioLines, ChevronDown, Disc3, PlayCircle, RefreshCw, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { cancelDownload, startDownload } from "@/api/client";
@@ -33,6 +34,12 @@ export function QueuePage() {
   const backendUrl = useAppStore((s) => s.backendUrl);
   const updateQueueItem = useAppStore((s) => s.updateQueueItem);
   const removeQueueItem = useAppStore((s) => s.removeQueueItem);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+
+  const toggleExpand = (id: string) => {
+    void hapticLight();
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleCancel = async (item: QueueItem) => {
     void hapticMedium();
@@ -123,11 +130,32 @@ export function QueuePage() {
               const failed = item.status === "failed";
               const cancelled = item.status === "cancelled";
               const done = item.status === "done";
+              const hasTrackBreakdown =
+                (item.trackProgress && item.trackProgress.length > 1) ||
+                (item.totalCount ?? 0) > 1;
+              const isExpanded = Boolean(expandedIds[item.id]);
 
               return (
                 <article
                   key={item.id}
-                  className="w-full rounded-xl glass-surface p-4 flex flex-col gap-3"
+                  onClick={hasTrackBreakdown ? () => toggleExpand(item.id) : undefined}
+                  role={hasTrackBreakdown ? "button" : undefined}
+                  tabIndex={hasTrackBreakdown ? 0 : undefined}
+                  aria-expanded={hasTrackBreakdown ? isExpanded : undefined}
+                  onKeyDown={
+                    hasTrackBreakdown
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggleExpand(item.id);
+                          }
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    "w-full rounded-xl glass-surface p-4 flex flex-col gap-3",
+                    hasTrackBreakdown && "cursor-pointer"
+                  )}
                 >
                   <div className="flex items-center gap-3">
                     {item.thumbnail ? (
@@ -232,7 +260,10 @@ export function QueuePage() {
                     {(failed || cancelled) && (
                       <button
                         type="button"
-                        onClick={() => void handleRetry(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleRetry(item);
+                        }}
                         aria-label={`Retry ${item.title}`}
                         className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground hover:opacity-90 transition-opacity duration-state-change ease-state-change shrink-0"
                       >
@@ -243,7 +274,10 @@ export function QueuePage() {
                     {cancellable ? (
                       <button
                         type="button"
-                        onClick={() => void handleCancel(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleCancel(item);
+                        }}
                         aria-label={`Cancel ${item.title}`}
                         className="inline-flex items-center justify-center rounded-full px-2.5 h-7 text-xs font-medium bg-error/15 text-error hover:bg-error/25 transition-colors duration-state-change ease-state-change shrink-0"
                       >
@@ -252,14 +286,53 @@ export function QueuePage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleRemove(item)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemove(item);
+                        }}
                         aria-label={`Remove ${item.title}`}
                         className="inline-flex items-center justify-center w-7 h-7 rounded-full text-surface-foreground/65 dark:text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
                       >
                         <X className="h-[17px] w-[17px]" aria-hidden="true" />
                       </button>
                     )}
+
+                    {hasTrackBreakdown && (
+                      <ChevronDown
+                        className={cn(
+                          "h-4 w-4 text-surface-foreground/60 shrink-0 transition-transform duration-200",
+                          isExpanded && "rotate-180"
+                        )}
+                        aria-hidden="true"
+                      />
+                    )}
                   </div>
+
+                  {hasTrackBreakdown && isExpanded && item.trackProgress && item.trackProgress.length > 0 && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="pt-2 border-t border-[var(--mf-divider)] flex flex-col gap-2 max-h-60 overflow-y-auto pr-0.5"
+                    >
+                      {item.trackProgress.map((track, idx) => (
+                        <div key={`${track.id}-${idx}`} className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="truncate text-surface-foreground font-medium">
+                              {idx + 1}. {track.title}
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-surface-foreground/70 dark:text-surface-on-variant shrink-0">
+                              {STATUS_LABELS[track.status] || track.status} · {track.progress}%
+                            </span>
+                          </div>
+                          <div className="h-1 w-full rounded-full bg-[var(--mf-progress-track)] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-primary transition-[width] duration-150 ease-out"
+                              style={{ width: `${track.progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </article>
               );
             })}

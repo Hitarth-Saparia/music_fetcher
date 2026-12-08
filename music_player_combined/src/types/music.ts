@@ -48,6 +48,14 @@ export interface OutputFile {
   lyrics_filename?: string | null;
 }
 
+export interface TrackDownloadProgress {
+  id: string;
+  title: string;
+  artist: string;
+  status: JobStatus;
+  progress: number;
+}
+
 export interface JobStatusResponse {
   job_id: string;
   status: JobStatus;
@@ -58,6 +66,7 @@ export interface JobStatusResponse {
   quality?: string | null;
   completed_count?: number | null;
   total_count?: number | null;
+  track_progress?: TrackDownloadProgress[] | null;
 }
 
 export interface QueueItem {
@@ -81,6 +90,7 @@ export interface QueueItem {
   fileCount?: number;
   completedCount?: number;
   totalCount?: number;
+  trackProgress?: TrackDownloadProgress[];
   createdAt: number;
 }
 

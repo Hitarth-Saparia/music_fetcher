@@ -65,6 +65,14 @@ JobStatus = Literal[
 ]
 
 
+class TrackDownloadProgress(BaseModel):
+    id: str
+    title: str
+    artist: str
+    status: JobStatus = "queued"
+    progress: int = Field(default=0, ge=0, le=100)
+
+
 class JobStatusResponse(BaseModel):
     job_id: str
     status: JobStatus
@@ -75,6 +83,7 @@ class JobStatusResponse(BaseModel):
     quality: str | None = None
     completed_count: int = 0
     total_count: int = 0
+    track_progress: list[TrackDownloadProgress] = Field(default_factory=list)
     collection_title: str | None = None
     collection_type: str | None = None
     collection_thumbnail: str | None = None

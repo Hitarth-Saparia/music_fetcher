@@ -89,7 +89,8 @@ describe("QueuePage", () => {
     expect(useAppStore.getState().queue[1].status).toBe("queued");
   });
 
-  it("shows downloaded song count for active playlist jobs", () => {
+  it("shows downloaded song count and expands per-song progress when tapped", async () => {
+    const user = userEvent.setup();
     useAppStore.setState({
       queue: [
         {
@@ -106,6 +107,10 @@ describe("QueuePage", () => {
           progress: 25,
           completedCount: 3,
           totalCount: 12,
+          trackProgress: [
+            { id: "t1", title: "Midnight City", artist: "M83", status: "done", progress: 100 },
+            { id: "t2", title: "Sunset Lover", artist: "Petit Biscuit", status: "downloading", progress: 48 },
+          ],
           createdAt: 1000,
         },
       ],
@@ -120,5 +125,11 @@ describe("QueuePage", () => {
     expect(
       screen.getByText(/3 \/ 12 songs downloaded/i)
     ).toBeInTheDocument();
+
+    expect(screen.queryByText(/Sunset Lover/i)).not.toBeInTheDocument();
+    await user.click(screen.getByText("Roadtrip Mix"));
+    expect(screen.getByText(/1\. Midnight City/i)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Sunset Lover/i)).toBeInTheDocument();
+    expect(screen.getByText(/Downloading · 48%/i)).toBeInTheDocument();
   });
 });

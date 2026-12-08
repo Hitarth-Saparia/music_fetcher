@@ -214,6 +214,7 @@ def download_youtube(
     item_ids: list[str] | None = None,
     on_progress: ProgressCallback | None = None,
     on_counts: Callable[[int, int], None] | None = None,
+    on_track_progress: Callable[[list[dict[str, object]]], None] | None = None,
     is_cancelled: Callable[[], bool] | None = None,
 ) -> list[tuple[Path, TrackItem]]:
     """Download one or more YouTube items as audio files."""
@@ -233,11 +234,23 @@ def download_youtube(
     if on_counts:
         on_counts(0, total_targets)
     track_progress = [0] * total_targets
+    track_statuses = ["queued"] * total_targets
     progress_lock = threading.Lock()
     file_lock = threading.Lock()
     ordered_results: list[tuple[Path, TrackItem] | None] = [None] * total_targets
 
     def _emit_aggregate(stage: str) -> None:
+        if on_track_progress and total_targets > 1:
+            on_track_progress([
+                {
+                    "id": targets[i].id,
+                    "title": targets[i].title,
+                    "artist": targets[i].artist,
+                    "status": track_statuses[i],
+                    "progress": track_progress[i],
+                }
+                for i in range(total_targets)
+            ])
         if not on_progress:
             return
         avg_pct = sum(track_progress) / total_targets
@@ -268,11 +281,13 @@ def download_youtube(
                 with progress_lock:
                     if pct > track_progress[idx]:
                         track_progress[idx] = pct
+                    track_statuses[idx] = "downloading"
                     _emit_aggregate("downloading")
             elif status == "finished":
                 with progress_lock:
                     if track_progress[idx] < 80:
                         track_progress[idx] = 80
+                    track_statuses[idx] = "converting"
                     _emit_aggregate("converting")
 
         def _pp_hook(d: dict[str, Any]) -> None:
@@ -280,6 +295,7 @@ def download_youtube(
                 with progress_lock:
                     if track_progress[idx] < 86:
                         track_progress[idx] = 86
+                    track_statuses[idx] = "converting"
                     _emit_aggregate("converting")
 
         try:
@@ -308,15 +324,20 @@ def download_youtube(
                 with progress_lock:
                     nonlocal completed_count
                     completed_count += 1
+                    track_statuses[idx] = "done"
                     if on_counts:
                         on_counts(completed_count, total_targets)
         except Exception:
+            with progress_lock:
+                track_statuses[idx] = "failed"
             if total_targets == 1:
                 raise
         finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
             with progress_lock:
                 track_progress[idx] = 100
+                if track_statuses[idx] not in {"done", "failed"}:
+                    track_statuses[idx] = "done"
                 _emit_aggregate("converting")
 
     with ThreadPoolExecutor(max_workers=min(4, total_targets)) as pool:
