@@ -72,6 +72,8 @@ class JobStatusResponse(BaseModel):
     files: list[OutputFile] = Field(default_factory=list)
     source: Literal["youtube", "spotify"] | None = None
     quality: str | None = None
+    completed_count: int = 0
+    total_count: int = 0
     collection_title: str | None = None
     collection_type: str | None = None
     collection_thumbnail: str | None = None

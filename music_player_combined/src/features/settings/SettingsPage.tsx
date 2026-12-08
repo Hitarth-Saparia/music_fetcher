@@ -7,13 +7,9 @@ import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
 import { MusicFetcherNative } from "@/api/native-plugin";
 import { PlayerShell } from "@/components/PlayerShell";
-import { formatAudioQualityChip } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { type ExecutionMode, useAppStore } from "@/store/useAppStore";
 import { usePlayerStore } from "@/store/usePlayerStore";
-import type { AudioQuality } from "@/types/music";
-
-const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -40,8 +36,6 @@ export function SettingsPage() {
   const setBackendUrl = useAppStore((s) => s.setBackendUrl);
   const executionMode = useAppStore((s) => s.executionMode);
   const setExecutionMode = useAppStore((s) => s.setExecutionMode);
-  const defaultQuality = useAppStore((s) => s.defaultQuality);
-  const setDefaultQuality = useAppStore((s) => s.setDefaultQuality);
   const embedArt = useAppStore((s) => s.embedArt);
   const setEmbedArt = useAppStore((s) => s.setEmbedArt);
   const autoBackupToLocal = useAppStore((s) => s.autoBackupToLocal);
@@ -369,34 +363,6 @@ export function SettingsPage() {
               )}
             </div>
           )}
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-inkMuted">
-                Default Audio Format
-              </span>
-              <span className="text-[11px] text-inkMuted">
-                {defaultQuality === "m4a" ? "Original M4A (Cool & Small)" : `${defaultQuality} kbps MP3`}
-              </span>
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {QUALITY_OPTIONS.map((bitrate) => (
-                <button
-                  key={bitrate}
-                  type="button"
-                  onClick={() => setDefaultQuality(bitrate)}
-                  className={cn(
-                    "rounded-full py-2 px-2 font-mono text-xs font-semibold transition-colors",
-                    defaultQuality === bitrate
-                      ? "bg-accent text-accentInk"
-                      : "mp-elevated text-inkMuted hover:text-ink"
-                  )}
-                >
-                  {formatAudioQualityChip(bitrate)}
-                </button>
-              ))}
-            </div>
-          </div>
 
           <label className="flex items-center justify-between cursor-pointer gap-3">
             <div>

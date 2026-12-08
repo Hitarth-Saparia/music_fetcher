@@ -255,6 +255,7 @@ def download_spotify(
     embed_art: bool = True,
     item_ids: list[str] | None = None,
     on_progress: ProgressCallback | None = None,
+    on_counts: Callable[[int, int], None] | None = None,
 ) -> list[tuple[Path, TrackItem]]:
     """Download Spotify track/playlist via spotdl, with YouTube Music search fallback."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -299,6 +300,9 @@ def download_spotify(
     # Fallback: resolve audio from YouTube via yt-dlp query so Spotify links work cleanly
     # even when spotdl API rate-limits or lacks local Spotify OAuth/client credentials.
     total = max(1, len(targets))
+    completed_count = 0
+    if on_counts:
+        on_counts(0, total)
     track_progress = [0] * total
     progress_lock = threading.Lock()
     file_lock = threading.Lock()
@@ -362,6 +366,11 @@ def download_spotify(
                     final_path = resolve_unique_path(output_dir, base_name, ext)
                     shutil.move(str(src_file), str(final_path))
                 ordered_results[idx] = (final_path, item)
+                with progress_lock:
+                    nonlocal completed_count
+                    completed_count += 1
+                    if on_counts:
+                        on_counts(completed_count, total)
         except Exception:
             if total == 1:
                 raise

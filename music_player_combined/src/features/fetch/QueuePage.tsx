@@ -161,7 +161,9 @@ export function QueuePage() {
                               ]
                                 .filter(Boolean)
                                 .join(" · ")
-                            : `${item.artist} · ${formatAudioQualityLabel(item.quality)}`}
+                            : item.totalCount && item.totalCount > 1
+                              ? `${item.artist} · ${item.completedCount ?? 0} / ${item.totalCount} songs downloaded`
+                              : `${item.artist} · ${formatAudioQualityLabel(item.quality)}`}
                       </p>
                     </div>
 

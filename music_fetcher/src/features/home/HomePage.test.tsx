@@ -28,7 +28,7 @@ describe("HomePage", () => {
     });
   });
 
-  it("renders headline, input, quality chips, and source badge", () => {
+  it("renders headline, input, and source badge without quality chips", () => {
     render(
       <MemoryRouter>
         <HomePage />
@@ -40,16 +40,13 @@ describe("HomePage", () => {
     ).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Paste link here")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fetch" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "M4A" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(screen.queryByRole("group", { name: /bitrate/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("source-badge")).toHaveTextContent(
       "YouTube / Spotify"
     );
   });
 
-  it("updates source badge when typing a Spotify link and toggles quality", async () => {
+  it("updates source badge when typing a Spotify link", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -65,10 +62,6 @@ describe("HomePage", () => {
     expect(screen.getByTestId("source-badge")).toHaveTextContent(
       "Spotify playlist detected"
     );
-
-    const chip192 = screen.getByRole("button", { name: "192k" });
-    await user.click(chip192);
-    expect(chip192).toHaveAttribute("aria-pressed", "true");
   });
 
   it("resolves a single track and navigates to queue", async () => {

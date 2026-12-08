@@ -213,8 +213,9 @@ def download_youtube(
     embed_art: bool = True,
     item_ids: list[str] | None = None,
     on_progress: ProgressCallback | None = None,
+    on_counts: Callable[[int, int], None] | None = None,
 ) -> list[tuple[Path, TrackItem]]:
-    """Download one or more YouTube items as MP3 files."""
+    """Download one or more YouTube items as audio files."""
     output_dir.mkdir(parents=True, exist_ok=True)
     _, _, resolved_items = resolve_youtube(url)
 
@@ -227,6 +228,9 @@ def download_youtube(
         targets = resolved_items
 
     total_targets = max(1, len(targets))
+    completed_count = 0
+    if on_counts:
+        on_counts(0, total_targets)
     track_progress = [0] * total_targets
     progress_lock = threading.Lock()
     file_lock = threading.Lock()
@@ -298,6 +302,11 @@ def download_youtube(
                     final_path = resolve_unique_path(output_dir, base_name, ext)
                     shutil.move(str(src_file), str(final_path))
                 ordered_results[idx] = (final_path, item)
+                with progress_lock:
+                    nonlocal completed_count
+                    completed_count += 1
+                    if on_counts:
+                        on_counts(completed_count, total_targets)
         except Exception:
             if total_targets == 1:
                 raise

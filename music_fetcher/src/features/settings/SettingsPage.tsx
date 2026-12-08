@@ -17,23 +17,18 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
-import { formatAudioQualityChip } from "@/lib/formatters";
 import { hapticLight } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { type ExecutionMode, useAppStore } from "@/store/useAppStore";
-import type { AudioQuality, ThemeMode } from "@/types/music";
-
-const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
+import type { ThemeMode } from "@/types/music";
 
 export function SettingsPage() {
   const executionMode = useAppStore((s) => s.executionMode);
   const backendUrl = useAppStore((s) => s.backendUrl);
-  const defaultQuality = useAppStore((s) => s.defaultQuality);
   const saveLocation = useAppStore((s) => s.saveLocation);
   const theme = useAppStore((s) => s.theme);
   const setExecutionMode = useAppStore((s) => s.setExecutionMode);
   const setBackendUrl = useAppStore((s) => s.setBackendUrl);
-  const setDefaultQuality = useAppStore((s) => s.setDefaultQuality);
   const setSaveLocation = useAppStore((s) => s.setSaveLocation);
   const setTheme = useAppStore((s) => s.setTheme);
 
@@ -72,11 +67,6 @@ export function SettingsPage() {
   const handleThemeChange = (next: ThemeMode) => {
     void hapticLight();
     setTheme(next);
-  };
-
-  const handleQualityChange = (next: AudioQuality) => {
-    void hapticLight();
-    setDefaultQuality(next);
   };
 
   const handleTestConnection = async () => {
@@ -269,41 +259,6 @@ export function SettingsPage() {
                 <div className="h-px w-full bg-[var(--mf-divider)]" />
               </>
             )}
-
-            {/* Default Format & Quality */}
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant">
-                  Default format
-                </span>
-                <span className="font-body text-xs text-surface-foreground/55 dark:text-surface-on-variant">
-                  {defaultQuality === "m4a" ? "Original M4A · zero heat & compact" : `${defaultQuality} kbps MP3`}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Default format and bitrate">
-                {QUALITY_OPTIONS.map((bitrate) => {
-                  const selected = defaultQuality === bitrate;
-                  return (
-                    <button
-                      key={bitrate}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => handleQualityChange(bitrate)}
-                      className={cn(
-                        "inline-flex items-center justify-center rounded-full py-2 px-1.5 font-mono text-mono-sm whitespace-nowrap transition-colors duration-state-change ease-state-change",
-                        selected
-                          ? "bg-primary border border-primary text-primary-foreground"
-                          : "glass-pill text-surface-foreground/70 dark:text-surface-foreground/85 hover:bg-surface/80 dark:hover:bg-surface-foreground/15"
-                      )}
-                    >
-                      <span>{formatAudioQualityChip(bitrate)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="h-px w-full bg-[var(--mf-divider)]" />
 
             {/* Save Location */}
             <div className="flex items-center justify-between gap-3">

@@ -105,6 +105,8 @@ export function PlaylistPreviewPage() {
           resolvedPreview.thumbnail ?? items[0]?.thumbnail ?? null,
         status: "queued",
         progress: 0,
+        completedCount: 0,
+        totalCount: chosenIds.length,
         createdAt: Date.now(),
       });
 

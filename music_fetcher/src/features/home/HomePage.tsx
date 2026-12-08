@@ -1,35 +1,27 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
-import { ClipboardPaste, Folder, Loader2 } from "lucide-react";
+import { ClipboardPaste, Loader2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { resolveLink, startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
 import { SourceBadge } from "@/components/SourceBadge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { formatAudioQualityChip } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { detectMusicLink } from "@/lib/link-detector";
-import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import type { AudioQuality } from "@/types/music";
 
-const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
+const ORIGINAL_QUALITY: AudioQuality = "m4a";
 
 export function HomePage() {
   const navigate = useNavigate();
   const backendUrl = useAppStore((s) => s.backendUrl);
-  const defaultQuality = useAppStore((s) => s.defaultQuality);
   const embedArt = useAppStore((s) => s.embedArt);
-  const saveLocation = useAppStore((s) => s.saveLocation);
-  const setDefaultQuality = useAppStore((s) => s.setDefaultQuality);
-  const setEmbedArt = useAppStore((s) => s.setEmbedArt);
   const setResolvedPreview = useAppStore((s) => s.setResolvedPreview);
   const enqueueItem = useAppStore((s) => s.enqueueItem);
 
   const [urlInput, setUrlInput] = useState("");
-  const [quality, setQuality] = useState<AudioQuality>(defaultQuality);
   const [isResolving, setIsResolving] = useState(false);
 
   const detection = useMemo(() => detectMusicLink(urlInput), [urlInput]);
@@ -50,17 +42,6 @@ export function HomePage() {
     } catch {
       toast.info("Tap the input field to paste your link");
     }
-  };
-
-  const handleQualitySelect = (next: AudioQuality) => {
-    void hapticLight();
-    setQuality(next);
-    setDefaultQuality(next);
-  };
-
-  const handleToggleEmbed = (checked: boolean) => {
-    void hapticLight();
-    setEmbedArt(checked);
   };
 
   const handleFetch = async (event: FormEvent) => {
@@ -84,7 +65,7 @@ export function HomePage() {
         setResolvedPreview({
           ...resolved,
           originalUrl: detection.normalizedUrl,
-          quality,
+          quality: ORIGINAL_QUALITY,
           embedArt,
         });
         navigate("/preview");
@@ -94,7 +75,7 @@ export function HomePage() {
       const single = resolved.items[0];
       const { job_id } = await startDownload(backendUrl, {
         url: detection.normalizedUrl,
-        quality,
+        quality: ORIGINAL_QUALITY,
         embed_art: embedArt,
         item_ids: single ? [single.id] : undefined,
         items: resolved.items,
@@ -111,7 +92,7 @@ export function HomePage() {
         artist: single?.artist ?? (resolved.source === "spotify" ? "Spotify" : "YouTube"),
         thumbnail: single?.thumbnail ?? resolved.thumbnail ?? null,
         source: resolved.source,
-        quality,
+        quality: ORIGINAL_QUALITY,
         embedArt,
         itemIds: single ? [single.id] : undefined,
         contentType: resolved.type,
@@ -119,6 +100,8 @@ export function HomePage() {
         collectionThumbnail: resolved.thumbnail,
         status: "queued",
         progress: 0,
+        completedCount: 0,
+        totalCount: 1,
         createdAt: Date.now(),
       });
 
@@ -150,7 +133,7 @@ export function HomePage() {
             Fetch any track.
           </h1>
           <p className="font-body text-body-md text-surface-foreground/65 dark:text-surface-on-variant text-pretty max-w-xs">
-            Paste a YouTube or Spotify link. Get tagged MP3s with cover art.
+            Paste a YouTube or Spotify link. Saves original audio with cover art.
           </p>
         </section>
 
@@ -200,72 +183,6 @@ export function HomePage() {
             label={detection.badgeLabel}
             isError={hasTypedInvalid}
           />
-        </section>
-
-        {/* Frosted-Glass Options Card */}
-        <section aria-label="Download options" className="w-full">
-          <article className="w-full rounded-xl glass-surface p-5 flex flex-col gap-4">
-            {/* Audio Format & Quality Chips */}
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-foreground/85">
-                  Audio format
-                </span>
-                <span className="font-body text-xs text-surface-foreground/55 dark:text-surface-on-variant">
-                  {quality === "m4a" ? "Original M4A · zero heat & compact" : `${quality} kbps MP3`}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Audio format and bitrate selection">
-                {QUALITY_OPTIONS.map((bitrate) => {
-                  const selected = quality === bitrate;
-                  return (
-                    <button
-                      key={bitrate}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => handleQualitySelect(bitrate)}
-                      className={cn(
-                        "inline-flex items-center justify-center rounded-full py-2 px-1.5 font-mono text-mono-sm whitespace-nowrap transition-colors duration-state-change ease-state-change",
-                        selected
-                          ? "bg-primary border border-primary text-primary-foreground"
-                          : "glass-pill text-surface-foreground/70 dark:text-surface-foreground/85 hover:bg-surface/80 dark:hover:bg-surface-foreground/15"
-                      )}
-                    >
-                      <span>{formatAudioQualityChip(bitrate)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="h-px w-full bg-[var(--mf-divider)]" />
-
-            {/* Embed Cover Art & Metadata Toggle */}
-            <div className="flex items-center justify-between gap-4 w-full">
-              <label
-                htmlFor="embed-toggle"
-                className="font-label text-label-lg text-surface-foreground cursor-pointer"
-              >
-                Embed cover art &amp; tags
-              </label>
-              <Switch
-                id="embed-toggle"
-                checked={embedArt}
-                onCheckedChange={handleToggleEmbed}
-                className="data-[state=checked]:bg-primary data-[state=unchecked]:bg-outline-variant [&_span]:bg-primary-foreground"
-              />
-            </div>
-
-            {/* Storage Destination Note */}
-            <div className="flex items-center gap-1.5 text-surface-foreground/65 dark:text-surface-on-variant">
-              <Folder className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="font-label text-label-md">
-                {saveLocation === "~/Music/music_fetcher"
-                  ? "Saves to Music folder"
-                  : `Saves to ${saveLocation}`}
-              </span>
-            </div>
-          </article>
         </section>
 
         {/* Loading Skeleton or Empty State Helper */}

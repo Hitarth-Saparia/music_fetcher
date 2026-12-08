@@ -67,6 +67,8 @@ class JobManager:
         progress: int | None = None,
         error: str | None = None,
         files: list[OutputFile] | None = None,
+        completed_count: int | None = None,
+        total_count: int | None = None,
     ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
@@ -83,6 +85,10 @@ class JobManager:
                 data["error"] = error
             if files is not None:
                 data["files"] = files
+            if completed_count is not None:
+                data["completed_count"] = max(0, completed_count)
+            if total_count is not None:
+                data["total_count"] = max(0, total_count)
             updated = JobStatusResponse(**data)
             self._jobs[job_id] = updated
             self._persist_job_locked(updated)
@@ -130,6 +136,13 @@ class JobManager:
                 )  # type: ignore[assignment]
                 self.update_job(job_id, status=valid_stage, progress=pct)
 
+            def _on_counts(done_count: int, total_count: int) -> None:
+                self.update_job(
+                    job_id,
+                    completed_count=done_count,
+                    total_count=total_count,
+                )
+
             if parsed.source == "youtube":
                 downloaded = download_youtube(
                     parsed.url,
@@ -138,6 +151,7 @@ class JobManager:
                     embed_art=embed_art,
                     item_ids=item_ids,
                     on_progress=_on_progress,
+                    on_counts=_on_counts,
                 )
             else:
                 downloaded = download_spotify(
@@ -147,6 +161,7 @@ class JobManager:
                     embed_art=embed_art,
                     item_ids=item_ids,
                     on_progress=_on_progress,
+                    on_counts=_on_counts,
                 )
 
             if not downloaded:

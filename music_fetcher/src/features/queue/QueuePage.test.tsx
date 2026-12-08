@@ -83,4 +83,37 @@ describe("QueuePage", () => {
     expect(useAppStore.getState().queue[1].jobId).toBe("job2-retry");
     expect(useAppStore.getState().queue[1].status).toBe("queued");
   });
+
+  it("shows downloaded song count for active playlist jobs", () => {
+    useAppStore.setState({
+      queue: [
+        {
+          id: "q-pl",
+          jobId: "job-pl",
+          url: "https://open.spotify.com/playlist/123",
+          title: "Roadtrip Mix",
+          artist: "12 selected",
+          thumbnail: null,
+          source: "spotify",
+          quality: "m4a",
+          embedArt: true,
+          status: "downloading",
+          progress: 25,
+          completedCount: 3,
+          totalCount: 12,
+          createdAt: 1000,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <QueuePage />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByText(/3 \/ 12 songs downloaded/i)
+    ).toBeInTheDocument();
+  });
 });

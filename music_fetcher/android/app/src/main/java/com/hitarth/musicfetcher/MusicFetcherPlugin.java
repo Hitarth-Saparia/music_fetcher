@@ -156,6 +156,8 @@ public class MusicFetcherPlugin extends Plugin {
         volatile int progress = 0;
         volatile String error = null;
         volatile List<JSObject> files = new ArrayList<>();
+        volatile int completedCount = 0;
+        volatile int totalCount = 0;
         volatile long lastEmitMs = 0L;
 
         JobState(String jobId, String source, String quality) {
@@ -181,6 +183,8 @@ public class MusicFetcherPlugin extends Plugin {
         ret.put("files", filesArr);
         ret.put("source", state.source);
         ret.put("quality", state.quality);
+        ret.put("completed_count", state.completedCount);
+        ret.put("total_count", state.totalCount);
         return ret;
     }
 
@@ -1469,6 +1473,10 @@ public class MusicFetcherPlugin extends Plugin {
             }
 
             final int totalTargets = Math.max(1, targets.size());
+            final AtomicInteger completedCounter = new AtomicInteger(0);
+            state.totalCount = totalTargets;
+            state.completedCount = 0;
+            emitJobProgress(state, true);
             final AtomicIntegerArray trackProgress = new AtomicIntegerArray(totalTargets);
             final List<JSObject> orderedResults = new ArrayList<>(Collections.nCopies(totalTargets, (JSObject) null));
             final Object fileLock = new Object();
@@ -1612,8 +1620,10 @@ public class MusicFetcherPlugin extends Plugin {
                                     fileObj.put("lyrics_filename", lrcFilename);
                                 }
                                 orderedResults.set(idx, fileObj);
+                                state.completedCount = completedCounter.incrementAndGet();
                                 trackProgress.set(idx, 100);
                                 updateAggregateProgress(state, trackProgress, null);
+                                emitJobProgress(state, true);
                                 break;
                             }
                         } catch (Exception trackErr) {

@@ -76,15 +76,28 @@ export function useJobPolling(): void {
           ? data.progress
           : Math.max(queueItem.progress, data.progress);
 
+      const nextCompleted =
+        typeof data.completed_count === "number"
+          ? data.completed_count
+          : queueItem.completedCount;
+      const nextTotal =
+        typeof data.total_count === "number" && data.total_count > 0
+          ? data.total_count
+          : queueItem.totalCount;
+
       if (
         data.status !== queueItem.status ||
         nextProgress !== queueItem.progress ||
-        (data.error ?? null) !== (queueItem.error ?? null)
+        (data.error ?? null) !== (queueItem.error ?? null) ||
+        nextCompleted !== queueItem.completedCount ||
+        nextTotal !== queueItem.totalCount
       ) {
         updateQueueItem(queueItem.id, {
           status: data.status,
           progress: nextProgress,
           error: data.error ?? null,
+          completedCount: nextCompleted,
+          totalCount: nextTotal,
         });
       }
 

@@ -55,6 +55,8 @@ export interface JobStatusResponse {
   files: OutputFile[];
   source?: LinkSource | null;
   quality?: string | null;
+  completed_count?: number | null;
+  total_count?: number | null;
 }
 
 export interface QueueItem {
@@ -76,6 +78,8 @@ export interface QueueItem {
   error?: string | null;
   sizeBytes?: number;
   fileCount?: number;
+  completedCount?: number;
+  totalCount?: number;
   createdAt: number;
 }
 

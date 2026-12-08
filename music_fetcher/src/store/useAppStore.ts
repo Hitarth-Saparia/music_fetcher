@@ -111,7 +111,10 @@ interface AppState {
   updateQueueItem: (
     id: string,
     patch: Partial<
-      Pick<QueueItem, "status" | "progress" | "error" | "jobId" | "sizeBytes" | "fileCount">
+      Pick<
+        QueueItem,
+        "status" | "progress" | "error" | "jobId" | "sizeBytes" | "fileCount" | "completedCount" | "totalCount"
+      >
     >
   ) => void;
   removeQueueItem: (id: string) => void;
