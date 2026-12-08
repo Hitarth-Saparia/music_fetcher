@@ -70,6 +70,7 @@ export function useJobPolling(): void {
   const updateQueueItem = useAppStore((s) => s.updateQueueItem);
   const addLibraryTracks = useAppStore((s) => s.addLibraryTracks);
   const processedJobsRef = useRef<Set<string>>(new Set());
+  const processedFilesRef = useRef<Set<string>>(new Set());
 
   const handleJobUpdate = useCallback(
     (queueItem: QueueItem, data: JobStatusResponse) => {
@@ -112,26 +113,45 @@ export function useJobPolling(): void {
         return;
       }
 
-      if (
+      const incomingFiles = Array.isArray(data.files) ? data.files : [];
+      const newFiles = incomingFiles.filter((file) => {
+        const fileKey = `${queueItem.jobId}::${file.download_url || file.filename}`;
+        if (processedFilesRef.current.has(fileKey)) {
+          return false;
+        }
+        processedFilesRef.current.add(fileKey);
+        return true;
+      });
+
+      const isFinalDone =
         data.status === "done" &&
-        !processedJobsRef.current.has(queueItem.jobId)
-      ) {
+        !processedJobsRef.current.has(queueItem.jobId);
+      const isCancelledNow =
+        data.status === "cancelled" &&
+        !processedJobsRef.current.has(queueItem.jobId);
+
+      if (isFinalDone) {
         processedJobsRef.current.add(queueItem.jobId);
-        const totalSizeBytes = data.files.reduce(
+        const totalSizeBytes = incomingFiles.reduce(
           (sum, f) => sum + (f.size_bytes || 0),
           0
         );
         updateQueueItem(queueItem.id, {
           sizeBytes: totalSizeBytes > 0 ? totalSizeBytes : undefined,
-          fileCount: data.files.length,
+          fileCount: incomingFiles.length,
         });
         void hapticSuccess();
+      } else if (isCancelledNow) {
+        processedJobsRef.current.add(queueItem.jobId);
+      }
 
+      if (newFiles.length > 0) {
         const finalize = async () => {
           const isCollection =
             queueItem.contentType === "album" ||
             queueItem.contentType === "playlist" ||
-            data.files.length > 1;
+            incomingFiles.length > 1 ||
+            (queueItem.totalCount ?? 0) > 1;
           const collectionType: "album" | "playlist" | null = isCollection
             ? queueItem.contentType === "album"
               ? "album"
@@ -145,7 +165,7 @@ export function useJobPolling(): void {
             : null;
 
           const tracks: LibraryTrack[] = await Promise.all(
-            data.files.map(async (file, fileIdx) => {
+            newFiles.map(async (file, fileIdx) => {
               const resolvedUrl = buildFileUrl(backendUrl, file.download_url);
               const isLocalFile = resolvedUrl.startsWith("file://");
               const localUri = isLocalFile
@@ -219,15 +239,23 @@ export function useJobPolling(): void {
                 })
                 .catch(() => undefined);
             }
-            toast.success(
-              tracks.length === 1
-                ? `Saved "${tracks[0].title}" to Library`
-                : `Saved ${tracks.length} tracks to Library`
-            );
+            if (isFinalDone) {
+              toast.success(
+                incomingFiles.length === 1
+                  ? `Saved "${tracks[0].title}" to Library`
+                  : `Saved ${incomingFiles.length} tracks to Library`
+              );
+            }
           }
         };
 
         void finalize();
+      } else if (isFinalDone && incomingFiles.length > 0) {
+        toast.success(
+          incomingFiles.length === 1
+            ? `Saved "${queueItem.title}" to Library`
+            : `Saved ${incomingFiles.length} tracks to Library`
+        );
       }
     },
     [backendUrl, updateQueueItem, addLibraryTracks]

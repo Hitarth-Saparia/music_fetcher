@@ -61,6 +61,7 @@ JobStatus = Literal[
     "tagging",
     "done",
     "failed",
+    "cancelled",
 ]
 
 

@@ -214,6 +214,7 @@ def download_youtube(
     item_ids: list[str] | None = None,
     on_progress: ProgressCallback | None = None,
     on_counts: Callable[[int, int], None] | None = None,
+    is_cancelled: Callable[[], bool] | None = None,
 ) -> list[tuple[Path, TrackItem]]:
     """Download one or more YouTube items as audio files."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -244,6 +245,8 @@ def download_youtube(
         on_progress(stage, overall)
 
     def _download_one(idx: int, item: TrackItem) -> None:
+        if is_cancelled and is_cancelled():
+            return
         stage_dir = output_dir / f".stage_{idx}"
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)

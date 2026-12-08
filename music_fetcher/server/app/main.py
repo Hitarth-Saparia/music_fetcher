@@ -105,6 +105,14 @@ def get_job_status(job_id: str) -> JobStatusResponse:
     return job
 
 
+@app.post("/jobs/{job_id}/cancel")
+def cancel_job(job_id: str) -> dict[str, str]:
+    cancelled = job_manager.cancel_job(job_id)
+    if not cancelled:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"status": "cancelled", "job_id": job_id}
+
+
 @app.get("/library")
 def list_library() -> dict[str, object]:
     return job_manager.list_library()

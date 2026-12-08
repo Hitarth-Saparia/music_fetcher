@@ -23,6 +23,25 @@ class JobManager:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._jobs: dict[str, JobStatusResponse] = {}
+        self._cancelled_jobs: set[str] = set()
+
+    def cancel_job(self, job_id: str) -> bool:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                return False
+            self._cancelled_jobs.add(job_id)
+            if job.status not in {"done", "failed", "cancelled"}:
+                data = job.model_dump()
+                data["status"] = "cancelled"
+                updated = JobStatusResponse(**data)
+                self._jobs[job_id] = updated
+                self._persist_job_locked(updated)
+            return True
+
+    def is_cancelled(self, job_id: str) -> bool:
+        with self._lock:
+            return job_id in self._cancelled_jobs
 
     def _persist_job_locked(self, job: JobStatusResponse) -> None:
         try:
@@ -152,6 +171,7 @@ class JobManager:
                     item_ids=item_ids,
                     on_progress=_on_progress,
                     on_counts=_on_counts,
+                    is_cancelled=lambda: self.is_cancelled(job_id),
                 )
             else:
                 downloaded = download_spotify(
@@ -162,7 +182,11 @@ class JobManager:
                     item_ids=item_ids,
                     on_progress=_on_progress,
                     on_counts=_on_counts,
+                    is_cancelled=lambda: self.is_cancelled(job_id),
                 )
+
+            if self.is_cancelled(job_id):
+                return
 
             if not downloaded:
                 raise RuntimeError("No audio files were produced for this URL.")

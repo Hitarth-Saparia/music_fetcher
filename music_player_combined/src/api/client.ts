@@ -107,6 +107,21 @@ export async function startDownload(
   });
 }
 
+export async function cancelDownload(
+  baseUrl: string,
+  jobId: string
+): Promise<void> {
+  if (shouldUseOnDeviceEngine()) {
+    await MusicFetcherNative.cancelDownload({ jobId });
+    return;
+  }
+  await requestJson<{ status: string }>(
+    baseUrl,
+    `/jobs/${encodeURIComponent(jobId)}/cancel`,
+    { method: "POST" }
+  );
+}
+
 export async function getJobStatus(
   baseUrl: string,
   jobId: string

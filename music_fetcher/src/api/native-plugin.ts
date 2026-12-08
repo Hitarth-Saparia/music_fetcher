@@ -21,6 +21,7 @@ export interface MusicFetcherPluginInterface {
     collection_type?: LinkContentType | "single";
     collection_thumbnail?: string | null;
   }): Promise<{ job_id: string }>;
+  cancelDownload(options: { jobId: string }): Promise<void>;
   getJobStatus(options: { jobId: string }): Promise<JobStatusResponse>;
   exportToMusic(options: {
     localUri: string;

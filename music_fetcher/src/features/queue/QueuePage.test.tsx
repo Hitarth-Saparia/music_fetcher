@@ -43,7 +43,7 @@ describe("QueuePage", () => {
     });
   });
 
-  it("renders status chips, progress percentages, and removes items", async () => {
+  it("renders status chips, progress percentages, cancels active downloads, and removes finished items", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter>
@@ -57,9 +57,14 @@ describe("QueuePage", () => {
     expect(screen.getByText("Failed")).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Remove Glass Horizon" })
+      screen.getByRole("button", { name: "Cancel Glass Horizon" })
     );
-    expect(screen.queryByText("Glass Horizon")).not.toBeInTheDocument();
+    expect(useAppStore.getState().queue[0].status).toBe("cancelled");
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove Prism Drift" })
+    );
+    expect(screen.queryByText("Prism Drift")).not.toBeInTheDocument();
     expect(screen.getByText("1 item")).toBeInTheDocument();
   });
 

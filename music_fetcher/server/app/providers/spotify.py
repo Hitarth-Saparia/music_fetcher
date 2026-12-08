@@ -256,6 +256,7 @@ def download_spotify(
     item_ids: list[str] | None = None,
     on_progress: ProgressCallback | None = None,
     on_counts: Callable[[int, int], None] | None = None,
+    is_cancelled: Callable[[], bool] | None = None,
 ) -> list[tuple[Path, TrackItem]]:
     """Download Spotify track/playlist via spotdl, with YouTube Music search fallback."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -316,6 +317,8 @@ def download_spotify(
         on_progress(stage, overall)
 
     def _download_fallback_one(idx: int, item: TrackItem) -> None:
+        if is_cancelled and is_cancelled():
+            return
         stage_dir = output_dir / f".stage_{idx}"
         shutil.rmtree(stage_dir, ignore_errors=True)
         stage_dir.mkdir(parents=True, exist_ok=True)

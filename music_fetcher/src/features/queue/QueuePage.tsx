@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { AudioLines, Disc3, PlayCircle, RefreshCw, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { startDownload } from "@/api/client";
+import { cancelDownload, startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
 import { formatAudioQualityLabel, formatFileSize } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
@@ -17,6 +17,7 @@ const STATUS_LABELS: Record<JobStatus, string> = {
   tagging: "Tagging",
   done: "Done",
   failed: "Failed",
+  cancelled: "Cancelled",
 };
 
 function isActiveJob(status: JobStatus): boolean {
@@ -32,6 +33,17 @@ export function QueuePage() {
   const backendUrl = useAppStore((s) => s.backendUrl);
   const updateQueueItem = useAppStore((s) => s.updateQueueItem);
   const removeQueueItem = useAppStore((s) => s.removeQueueItem);
+
+  const handleCancel = async (item: QueueItem) => {
+    void hapticMedium();
+    updateQueueItem(item.id, { status: "cancelled" });
+    try {
+      await cancelDownload(backendUrl, item.jobId);
+      toast.info(`Cancelled "${item.title}"`);
+    } catch {
+      toast.info(`Cancelled "${item.title}"`);
+    }
+  };
 
   const handleRetry = async (item: QueueItem) => {
     void hapticMedium();
@@ -107,7 +119,9 @@ export function QueuePage() {
           <section aria-label="Download queue" className="flex flex-col gap-3">
             {queue.map((item) => {
               const active = isActiveJob(item.status);
+              const cancellable = active || item.status === "queued";
               const failed = item.status === "failed";
+              const cancelled = item.status === "cancelled";
               const done = item.status === "done";
 
               return (
@@ -215,7 +229,7 @@ export function QueuePage() {
                       {item.progress}%
                     </span>
 
-                    {failed && (
+                    {(failed || cancelled) && (
                       <button
                         type="button"
                         onClick={() => void handleRetry(item)}
@@ -226,14 +240,25 @@ export function QueuePage() {
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(item)}
-                      aria-label={`Remove ${item.title}`}
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-full text-surface-foreground/65 dark:text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
-                    >
-                      <X className="h-[17px] w-[17px]" aria-hidden="true" />
-                    </button>
+                    {cancellable ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleCancel(item)}
+                        aria-label={`Cancel ${item.title}`}
+                        className="inline-flex items-center justify-center rounded-full px-2.5 h-7 text-xs font-medium bg-error/15 text-error hover:bg-error/25 transition-colors duration-state-change ease-state-change shrink-0"
+                      >
+                        Cancel
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleRemove(item)}
+                        aria-label={`Remove ${item.title}`}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-full text-surface-foreground/65 dark:text-surface-on-variant hover:text-surface-foreground hover:bg-surface/80 dark:hover:bg-surface-foreground/15 transition-colors duration-state-change ease-state-change shrink-0"
+                      >
+                        <X className="h-[17px] w-[17px]" aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </article>
               );

@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -158,6 +159,9 @@ public class MusicFetcherPlugin extends Plugin {
         volatile List<JSObject> files = new ArrayList<>();
         volatile int completedCount = 0;
         volatile int totalCount = 0;
+        volatile boolean cancelled = false;
+        final Set<String> activeProcessIds = ConcurrentHashMap.newKeySet();
+        volatile Future<?> jobFuture = null;
         volatile long lastEmitMs = 0L;
 
         JobState(String jobId, String source, String quality) {
@@ -1220,10 +1224,37 @@ public class MusicFetcherPlugin extends Plugin {
         immediate.put("job_id", jobId);
         call.resolve(immediate);
 
-        executor.execute(() -> runDownloadJob(
+        state.jobFuture = executor.submit(() -> runDownloadJob(
                 state, safeUrl, safeQuality, embedArt, selectedIds, providedItems,
                 collectionTitle, collectionType, collectionThumbnail
         ));
+    }
+
+    @PluginMethod
+    public void cancelDownload(PluginCall call) {
+        String jobId = call.getString("jobId", "");
+        if (jobId == null || jobId.trim().isEmpty()) {
+            call.reject("Missing jobId");
+            return;
+        }
+        JobState state = jobs.get(jobId.trim());
+        if (state != null) {
+            state.cancelled = true;
+            if (!"done".equals(state.status) && !"failed".equals(state.status)) {
+                state.status = "cancelled";
+            }
+            for (String pid : new ArrayList<>(state.activeProcessIds)) {
+                try {
+                    YoutubeDL.getInstance().destroyProcessById(pid);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (state.jobFuture != null) {
+                state.jobFuture.cancel(true);
+            }
+            emitJobProgress(state, true);
+        }
+        call.resolve();
     }
 
     private void ensureYtDlpUpdatedOnce() {
@@ -1261,7 +1292,9 @@ public class MusicFetcherPlugin extends Plugin {
             req.addOption("--postprocessor-args", "ExtractAudio:-threads 2 -compression_level 5");
         }
         req.addOption("--add-metadata");
-        if (embedArt) {
+        if (embedArt && !isM4a) {
+            // yt-dlp M4A EmbedThumbnail requires mutagen/AtomicParsley (absent on Android);
+            // keep artwork via metadata/JSON without crashing post-download.
             req.addOption("--embed-thumbnail");
         }
         req.addOption("--no-playlist");
@@ -1326,7 +1359,15 @@ public class MusicFetcherPlugin extends Plugin {
             int durationSec,
             AtomicIntegerArray trackProgress
     ) throws Exception {
-        YoutubeDL.getInstance().execute(req, processId, (progress, etaInSeconds, line) -> {
+        if (state.cancelled || Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("Download cancelled");
+        }
+        state.activeProcessIds.add(processId);
+        try {
+            YoutubeDL.getInstance().execute(req, processId, (progress, etaInSeconds, line) -> {
+                if (state.cancelled) {
+                    return Unit.INSTANCE;
+                }
             String safeLine = line != null ? line : "";
             if (safeLine.contains("EmbedThumbnail") || safeLine.contains("Metadata")) {
                 if (92 > trackProgress.get(trackIndex)) {
@@ -1375,7 +1416,10 @@ public class MusicFetcherPlugin extends Plugin {
                 }
             }
             return Unit.INSTANCE;
-        });
+            });
+        } finally {
+            state.activeProcessIds.remove(processId);
+        }
     }
 
     private static void deleteRecursively(File target) {
@@ -1495,6 +1539,9 @@ public class MusicFetcherPlugin extends Plugin {
                     futures.add(workerPool.submit(() -> {
                         File stageDir = new File(musicRoot, "stage_" + idx);
                         try {
+                            if (state.cancelled || Thread.currentThread().isInterrupted()) {
+                                return;
+                            }
                             String targetQuery;
                             if ("spotify".equals(state.source)) {
                                 String cleanSearch = (item.artist + " - " + item.title)
@@ -1526,7 +1573,7 @@ public class MusicFetcherPlugin extends Plugin {
                             try {
                                 executeWithProgress(primaryReq, processId, state, idx, item.duration, trackProgress);
                             } catch (Exception firstErr) {
-                                if (!isRetryable403(firstErr)) {
+                                if (state.cancelled || !isRetryable403(firstErr)) {
                                     throw firstErr;
                                 }
                                 Log.w(TAG, "Primary client hit 403/block, retrying fallback client: " + firstErr.getMessage());
@@ -1544,7 +1591,7 @@ public class MusicFetcherPlugin extends Plugin {
                                     executeWithProgress(fallbackReq1, processId + "-r1", state, idx, item.duration, trackProgress);
                                     preferFallbackClient = !preferFallbackClient;
                                 } catch (Exception secondErr) {
-                                    if (!isRetryable403(secondErr)) {
+                                    if (state.cancelled || !isRetryable403(secondErr)) {
                                         throw secondErr;
                                     }
                                     Log.w(TAG, "Fallback client 1 hit 403, trying tv,web_embedded: " + secondErr.getMessage());
@@ -1620,6 +1667,11 @@ public class MusicFetcherPlugin extends Plugin {
                                     fileObj.put("lyrics_filename", lrcFilename);
                                 }
                                 orderedResults.set(idx, fileObj);
+                                List<JSObject> currentFiles = new ArrayList<>();
+                                for (JSObject itemObj : orderedResults) {
+                                    if (itemObj != null) currentFiles.add(itemObj);
+                                }
+                                state.files = currentFiles;
                                 state.completedCount = completedCounter.incrementAndGet();
                                 trackProgress.set(idx, 100);
                                 updateAggregateProgress(state, trackProgress, null);
@@ -1627,8 +1679,10 @@ public class MusicFetcherPlugin extends Plugin {
                                 break;
                             }
                         } catch (Exception trackErr) {
-                            Log.w(TAG, "Track failed (" + item.title + "): " + trackErr.getMessage());
-                            lastTrackError.set(trackErr);
+                            if (!state.cancelled) {
+                                Log.w(TAG, "Track failed (" + item.title + "): " + trackErr.getMessage());
+                                lastTrackError.set(trackErr);
+                            }
                             trackProgress.set(idx, 100);
                             updateAggregateProgress(state, trackProgress, null);
                         } finally {
@@ -1638,7 +1692,11 @@ public class MusicFetcherPlugin extends Plugin {
                 }
 
                 for (Future<?> fut : futures) {
-                    fut.get();
+                    if (state.cancelled) break;
+                    try {
+                        fut.get();
+                    } catch (CancellationException ignored) {
+                    }
                 }
             } finally {
                 workerPool.shutdownNow();
@@ -1649,10 +1707,28 @@ public class MusicFetcherPlugin extends Plugin {
                 if (itemObj != null) outputFiles.add(itemObj);
             }
 
+            if (state.cancelled) {
+                if (!outputFiles.isEmpty()) {
+                    writeJobManifest(
+                            musicRoot,
+                            state.jobId,
+                            finalCollectionTitle,
+                            finalCollectionType,
+                            finalCollectionThumbnail,
+                            state.source,
+                            outputFiles
+                    );
+                }
+                state.files = outputFiles;
+                state.status = "cancelled";
+                emitJobProgress(state, true);
+                return;
+            }
+
             if (outputFiles.isEmpty()) {
                 Exception err = lastTrackError.get();
                 throw new RuntimeException(
-                        err != null && err.getMessage() != null ? err.getMessage() : "No MP3 output produced."
+                        err != null && err.getMessage() != null ? err.getMessage() : "No audio output produced."
                 );
             }
 
@@ -1671,6 +1747,11 @@ public class MusicFetcherPlugin extends Plugin {
             state.progress = 100;
             emitJobProgress(state, true);
         } catch (Exception e) {
+            if (state.cancelled) {
+                state.status = "cancelled";
+                emitJobProgress(state, true);
+                return;
+            }
             Log.e(TAG, "On-device download failed", e);
             state.status = "failed";
             state.error = e.getMessage() != null ? e.getMessage() : "Download failed";

@@ -33,7 +33,8 @@ export type JobStatus =
   | "converting"
   | "tagging"
   | "done"
-  | "failed";
+  | "failed"
+  | "cancelled";
 
 export interface OutputFile {
   filename: string;
