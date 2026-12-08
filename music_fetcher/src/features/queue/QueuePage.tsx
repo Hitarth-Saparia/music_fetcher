@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
-import { formatFileSize } from "@/lib/formatters";
+import { formatAudioQualityLabel, formatFileSize } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
@@ -159,7 +159,7 @@ export function QueuePage() {
                               ]
                                 .filter(Boolean)
                                 .join(" · ")
-                            : `${item.artist} · ${item.quality} kbps`}
+                            : `${item.artist} · ${formatAudioQualityLabel(item.quality)}`}
                       </p>
                     </div>
 

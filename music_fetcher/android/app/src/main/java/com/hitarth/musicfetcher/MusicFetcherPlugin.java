@@ -858,7 +858,7 @@ public class MusicFetcherPlugin extends Plugin {
                 ContentResolver resolver = getContext().getContentResolver();
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Audio.Media.DISPLAY_NAME, mp3File.getName());
-                values.put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg");
+                values.put(MediaStore.Audio.Media.MIME_TYPE, getAudioMimeType(mp3File.getName()));
                 values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/" + subFolder);
                 values.put(MediaStore.Audio.Media.IS_MUSIC, 1);
                 if (item != null) {
@@ -908,16 +908,17 @@ public class MusicFetcherPlugin extends Plugin {
                     subFolder
             );
             if (pubDir.exists() || pubDir.mkdirs()) {
+                String ext = getAudioExtension(mp3File.getName());
                 File dest = resolveUniqueFile(
                         pubDir,
-                        mp3File.getName().replaceFirst("\\.mp3$", ""),
-                        ".mp3"
+                        stripAudioExtension(mp3File.getName()),
+                        ext
                 );
                 copyFileBytes(mp3File, dest);
                 MediaScannerConnection.scanFile(
                         getContext().getApplicationContext(),
                         new String[]{dest.getAbsolutePath()},
-                        new String[]{"audio/mpeg"},
+                        new String[]{getAudioMimeType(dest.getName())},
                         null
                 );
             }
@@ -976,6 +977,31 @@ public class MusicFetcherPlugin extends Plugin {
         }
     }
 
+    private static boolean isSupportedAudioFileName(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.US);
+        return lower.endsWith(".mp3") || lower.endsWith(".m4a");
+    }
+
+    private static String getAudioExtension(String name) {
+        if (name != null && name.toLowerCase(Locale.US).endsWith(".m4a")) {
+            return ".m4a";
+        }
+        return ".mp3";
+    }
+
+    private static String stripAudioExtension(String name) {
+        if (name == null) return "";
+        return name.replaceFirst("(?i)\\.(mp3|m4a)$", "");
+    }
+
+    private static String getAudioMimeType(String name) {
+        if (name != null && name.toLowerCase(Locale.US).endsWith(".m4a")) {
+            return "audio/mp4";
+        }
+        return "audio/mpeg";
+    }
+
     @PluginMethod
     public void exportToMusic(PluginCall call) {
         String localUri = call.getString("localUri", "");
@@ -1023,7 +1049,8 @@ public class MusicFetcherPlugin extends Plugin {
                 );
                 File sharedCopy = f;
                 if (musicDir.exists() || musicDir.mkdirs()) {
-                    String safeName = sanitizeFileName(f.getName().replaceFirst("(?i)\\.mp3$", ""), "Track") + ".mp3";
+                    String ext = getAudioExtension(f.getName());
+                    String safeName = sanitizeFileName(stripAudioExtension(f.getName()), "Track") + ext;
                     File dest = new File(musicDir, safeName);
                     if (!f.getCanonicalPath().equals(dest.getCanonicalPath()) && !dest.exists()) {
                         copyFileBytes(f, dest);
@@ -1123,9 +1150,13 @@ public class MusicFetcherPlugin extends Plugin {
     @PluginMethod
     public void startDownload(PluginCall call) {
         String url = call.getString("url", "").trim();
-        String quality = call.getString("quality", "320");
-        if (quality == null || (!"128".equals(quality) && !"192".equals(quality) && !"320".equals(quality))) {
-            quality = "320";
+        String quality = call.getString("quality", "m4a");
+        if (quality == null
+                || (!"m4a".equals(quality)
+                && !"128".equals(quality)
+                && !"192".equals(quality)
+                && !"320".equals(quality))) {
+            quality = "m4a";
         }
         boolean embedArt = Boolean.TRUE.equals(call.getBoolean("embed_art", true));
         JSArray itemIdsArr = call.getArray("item_ids");
@@ -1216,11 +1247,15 @@ public class MusicFetcherPlugin extends Plugin {
             String playerClients,
             boolean forceIpv4
     ) {
+        boolean isM4a = "m4a".equalsIgnoreCase(quality);
         YoutubeDLRequest req = new YoutubeDLRequest(targetQuery);
         req.addOption("-f", formatExpr);
         req.addOption("-x");
-        req.addOption("--audio-format", "mp3");
-        req.addOption("--audio-quality", quality + "K");
+        req.addOption("--audio-format", isM4a ? "m4a" : "mp3");
+        if (!isM4a) {
+            req.addOption("--audio-quality", quality + "K");
+            req.addOption("--postprocessor-args", "ExtractAudio:-threads 2 -compression_level 5");
+        }
         req.addOption("--add-metadata");
         if (embedArt) {
             req.addOption("--embed-thumbnail");
@@ -1239,7 +1274,6 @@ public class MusicFetcherPlugin extends Plugin {
         req.addOption("--socket-timeout", "10");
         req.addOption("--retries", "2");
         req.addOption("--fragment-retries", "2");
-        req.addOption("--postprocessor-args", "ExtractAudio:-threads 0 -compression_level 9");
         if (forceIpv4) {
             req.addOption("--force-ipv4");
         }
@@ -1358,7 +1392,7 @@ public class MusicFetcherPlugin extends Plugin {
         for (File f : files) {
             if (f.isDirectory()) continue;
             String lower = f.getName().toLowerCase(Locale.US);
-            if (!lower.endsWith(".mp3")) {
+            if (!isSupportedAudioFileName(lower)) {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
@@ -1440,7 +1474,9 @@ public class MusicFetcherPlugin extends Plugin {
             final Object fileLock = new Object();
             final AtomicReference<Exception> lastTrackError = new AtomicReference<>();
 
-            int workerCount = Math.min(4, totalTargets);
+            int workerCount = "m4a".equalsIgnoreCase(quality)
+                    ? Math.min(4, totalTargets)
+                    : Math.min(2, totalTargets);
             ExecutorService workerPool = Executors.newFixedThreadPool(workerCount);
             List<Future<?>> futures = new ArrayList<>();
 
@@ -1518,10 +1554,11 @@ public class MusicFetcherPlugin extends Plugin {
                             Arrays.sort(stagedFiles, Comparator.comparingLong(File::lastModified));
                             for (File f : stagedFiles) {
                                 String nameLower = f.getName().toLowerCase(Locale.US);
-                                if (!nameLower.endsWith(".mp3")) continue;
+                                if (!isSupportedAudioFileName(nameLower)) continue;
 
-                                int mp3Duration = extractMp3DurationSeconds(f);
-                                int resolvedDuration = mp3Duration > 0 ? mp3Duration : item.duration;
+                                String ext = getAudioExtension(nameLower);
+                                int audioDuration = extractMp3DurationSeconds(f);
+                                int resolvedDuration = audioDuration > 0 ? audioDuration : item.duration;
 
                                 LyricsResult lyricsRes = null;
                                 if (lyricsFuture != null) {
@@ -1533,12 +1570,14 @@ public class MusicFetcherPlugin extends Plugin {
                                 }
 
                                 String readableLyrics = lyricsRes != null ? lyricsRes.preferredReadable() : null;
-                                writeMp3Id3Tags(f, item.title, item.artist, item.album, readableLyrics);
+                                if (".mp3".equals(ext)) {
+                                    writeMp3Id3Tags(f, item.title, item.artist, item.album, readableLyrics);
+                                }
 
                                 File finalMp3;
                                 synchronized (fileLock) {
                                     String baseName = sanitizeFileName(item.title, "Track " + (idx + 1));
-                                    finalMp3 = resolveUniqueFile(musicRoot, baseName, ".mp3");
+                                    finalMp3 = resolveUniqueFile(musicRoot, baseName, ext);
                                     if (!f.renameTo(finalMp3)) {
                                         copyFileBytes(f, finalMp3);
                                     }
@@ -1546,7 +1585,7 @@ public class MusicFetcherPlugin extends Plugin {
 
                                 exportToMediaStore(finalMp3, item, resolvedDuration, collectionFolder, finalCollectionTitle);
 
-                                String finalBase = finalMp3.getName().replaceFirst("(?i)\\.mp3$", "");
+                                String finalBase = stripAudioExtension(finalMp3.getName());
                                 String lrcContent = lyricsRes != null ? lyricsRes.preferredLrc() : null;
                                 String lrcFilename = null;
                                 if (lrcContent != null && !lrcContent.isEmpty()) {
@@ -1803,7 +1842,7 @@ public class MusicFetcherPlugin extends Plugin {
                 JSArray arr = new JSArray();
                 for (File f : found) {
                     if (f.length() <= 0) continue;
-                    String fallbackTitle = f.getName().replaceFirst("(?i)\\.mp3$", "");
+                    String fallbackTitle = stripAudioExtension(f.getName());
                     String title = fallbackTitle;
                     String artist = "Downloaded";
                     int duration = 0;
@@ -1875,7 +1914,7 @@ public class MusicFetcherPlugin extends Plugin {
                 if (!child.getName().startsWith("stage_")) {
                     collectMp3Files(child, out);
                 }
-            } else if (child.getName().toLowerCase(Locale.US).endsWith(".mp3")) {
+            } else if (isSupportedAudioFileName(child.getName())) {
                 out.add(child);
             }
         }

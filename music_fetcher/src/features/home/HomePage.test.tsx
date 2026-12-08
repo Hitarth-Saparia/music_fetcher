@@ -20,7 +20,7 @@ describe("HomePage", () => {
     mockNavigate.mockReset();
     useAppStore.setState({
       backendUrl: "http://localhost:8000",
-      defaultQuality: "320",
+      defaultQuality: "m4a",
       embedArt: true,
       saveLocation: "~/Music/music_fetcher",
       queue: [],
@@ -40,7 +40,7 @@ describe("HomePage", () => {
     ).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Paste link here")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fetch" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "320 kbps" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "M4A" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -66,7 +66,7 @@ describe("HomePage", () => {
       "Spotify playlist detected"
     );
 
-    const chip192 = screen.getByRole("button", { name: "192 kbps" });
+    const chip192 = screen.getByRole("button", { name: "192k" });
     await user.click(chip192);
     expect(chip192).toHaveAttribute("aria-pressed", "true");
   });

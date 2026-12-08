@@ -2,7 +2,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from mutagen.id3 import ID3
 from app.main import app
-from app.providers.youtube import sanitize_filename
+from app.providers.spotify import build_spotdl_cmd
+from app.providers.youtube import build_yt_opts, sanitize_filename
 from app.tagging import tag_mp3
 from app.validation import validate_music_url
 
@@ -61,3 +62,20 @@ def test_sanitize_filename_and_lyrics_tag(tmp_path: Path):
     assert str(tags["TPE1"]) == "The Weeknd"
     assert str(tags["TALB"]) == "After Hours"
     assert str(tags["USLT:Lyrics:eng"]) == "Yeah, I've been tryna call"
+
+
+def test_m4a_options_skip_mp3_transcoding(tmp_path: Path):
+    m4a_opts = build_yt_opts(tmp_path, quality="m4a", embed_art=True)
+    extract_pp = m4a_opts["postprocessors"][0]
+    assert extract_pp["preferredcodec"] == "m4a"
+    assert "preferredquality" not in extract_pp
+    assert "postprocessor_args" not in m4a_opts
+
+    mp3_opts = build_yt_opts(tmp_path, quality="320", embed_art=True)
+    assert mp3_opts["postprocessors"][0]["preferredcodec"] == "mp3"
+    assert mp3_opts["postprocessors"][0]["preferredquality"] == "320"
+    assert mp3_opts["postprocessor_args"] == {"ExtractAudio": ["-threads", "2", "-compression_level", "5"]}
+
+    spot_m4a = build_spotdl_cmd("https://open.spotify.com/track/123", tmp_path, quality="m4a")
+    assert "m4a" in spot_m4a
+    assert "--bitrate" not in spot_m4a

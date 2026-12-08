@@ -228,9 +228,10 @@ def resolve_spotify(url: str, scratch_dir: Path | None = None) -> tuple[str | No
     return _resolve_via_oembed(url)
 
 
-def build_spotdl_cmd(url: str, output_dir: Path, *, quality: str = "192") -> list[str]:
+def build_spotdl_cmd(url: str, output_dir: Path, *, quality: str = "m4a") -> list[str]:
     """Refactored spotify_audio.py command builder."""
-    return [
+    is_m4a = str(quality).lower() == "m4a"
+    cmd = [
         sys.executable,
         "-m",
         "spotdl",
@@ -239,10 +240,11 @@ def build_spotdl_cmd(url: str, output_dir: Path, *, quality: str = "192") -> lis
         "--output",
         str(output_dir / "{title}.{output-ext}"),
         "--format",
-        "mp3",
-        "--bitrate",
-        f"{quality}k",
+        "m4a" if is_m4a else "mp3",
     ]
+    if not is_m4a:
+        cmd.extend(["--bitrate", f"{quality}k"])
+    return cmd
 
 
 def download_spotify(
@@ -278,14 +280,17 @@ def download_spotify(
                 proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
                 if proc.returncode != 0:
                     raise RuntimeError(proc.stderr.strip() or "spotdl exited non-zero")
-            mp3s = sorted(output_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
-            if mp3s:
+            audio_files = sorted(
+                (p for p in output_dir.iterdir() if p.is_file() and p.suffix.lower() in {".m4a", ".mp3"}),
+                key=lambda p: p.stat().st_mtime,
+            )
+            if audio_files:
                 if on_progress:
                     on_progress("converting", 82)
                 paired: list[tuple[Path, TrackItem]] = []
-                for idx, mp3 in enumerate(mp3s):
+                for idx, audio_file in enumerate(audio_files):
                     meta = targets[idx] if idx < len(targets) else targets[0]
-                    paired.append((mp3, meta))
+                    paired.append((audio_file, meta))
                 return paired
         except Exception:
             for partial in output_dir.glob("*"):
@@ -345,12 +350,17 @@ def download_spotify(
             query = f"ytsearch1:{item.artist} - {item.title} audio"
             with YoutubeDL(opts) as ydl:
                 ydl.download([query])
-            created = sorted(stage_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+            created = sorted(
+                (p for p in stage_dir.iterdir() if p.is_file() and p.suffix.lower() in {".m4a", ".mp3"}),
+                key=lambda p: p.stat().st_mtime,
+            )
             base_name = sanitize_filename(item.title, f"Track {idx + 1}")
             if created:
+                src_file = created[0]
+                ext = src_file.suffix.lower() if src_file.suffix.lower() in {".m4a", ".mp3"} else ".mp3"
                 with file_lock:
-                    final_path = resolve_unique_path(output_dir, base_name, ".mp3")
-                    shutil.move(str(created[0]), str(final_path))
+                    final_path = resolve_unique_path(output_dir, base_name, ext)
+                    shutil.move(str(src_file), str(final_path))
                 ordered_results[idx] = (final_path, item)
         except Exception:
             if total == 1:

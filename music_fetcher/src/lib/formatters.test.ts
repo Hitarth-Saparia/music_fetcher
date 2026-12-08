@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, formatFileSize } from "./formatters";
+import {
+  estimateAudioSizeBytes,
+  formatAudioQualityChip,
+  formatAudioQualityLabel,
+  formatDuration,
+  formatFileSize,
+} from "./formatters";
 
 describe("formatDuration", () => {
   it("returns an em-dash for zero, negative, or non-finite values", () => {
@@ -26,5 +32,17 @@ describe("formatFileSize", () => {
     expect(formatFileSize(512)).toBe("512 B");
     expect(formatFileSize(820 * 1024)).toBe("820 KB");
     expect(formatFileSize(4.2 * 1024 * 1024)).toBe("4.2 MB");
+  });
+});
+
+describe("audio quality helpers", () => {
+  it("formats M4A and MP3 labels and estimates smaller M4A sizes", () => {
+    expect(formatAudioQualityChip("m4a")).toBe("M4A");
+    expect(formatAudioQualityChip("320")).toBe("320k");
+    expect(formatAudioQualityLabel("m4a")).toBe("M4A");
+    expect(formatAudioQualityLabel("192")).toBe("192 kbps");
+    expect(estimateAudioSizeBytes(200, "m4a")).toBeLessThan(
+      estimateAudioSizeBytes(200, "320")
+    );
   });
 });

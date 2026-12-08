@@ -359,7 +359,7 @@ export function LibraryPage() {
 
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(track.audioUrl);
-        toast.success("Copied MP3 download link");
+        toast.success("Copied audio download link");
         return;
       }
 

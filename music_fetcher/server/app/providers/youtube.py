@@ -156,18 +156,22 @@ def resolve_youtube(url: str) -> tuple[str | None, str | None, list[TrackItem]]:
 def build_yt_opts(
     output_dir: Path,
     *,
-    quality: str = "192",
+    quality: str = "m4a",
     embed_art: bool = True,
     progress_hook: Callable[[dict[str, Any]], None] | None = None,
     postprocessor_hook: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Refactored yt_audio.py options builder for importable server jobs."""
+    is_m4a = str(quality).lower() == "m4a"
+    extract_pp: dict[str, Any] = {
+        "key": "FFmpegExtractAudio",
+        "preferredcodec": "m4a" if is_m4a else "mp3",
+    }
+    if not is_m4a:
+        extract_pp["preferredquality"] = quality
+
     postprocessors: list[dict[str, Any]] = [
-        {
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": quality,
-        },
+        extract_pp,
         {"key": "FFmpegMetadata"},
     ]
     if embed_art:
@@ -191,8 +195,9 @@ def build_yt_opts(
         "no_warnings": True,
         "extractor_args": {"youtube": {"player_client": ["android_vr", "tv", "web_safari"]}},
         "postprocessors": postprocessors,
-        "postprocessor_args": {"ExtractAudio": ["-threads", "0", "-compression_level", "9"]},
     }
+    if not is_m4a:
+        opts["postprocessor_args"] = {"ExtractAudio": ["-threads", "2", "-compression_level", "5"]}
     if progress_hook:
         opts["progress_hooks"] = [progress_hook]
     if postprocessor_hook:
@@ -281,12 +286,17 @@ def download_youtube(
             target_url = item.url or f"https://www.youtube.com/watch?v={item.id}"
             with YoutubeDL(opts) as ydl:
                 ydl.download([target_url])
-            created = sorted(stage_dir.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+            created = sorted(
+                (p for p in stage_dir.iterdir() if p.is_file() and p.suffix.lower() in {".m4a", ".mp3"}),
+                key=lambda p: p.stat().st_mtime,
+            )
             base_name = sanitize_filename(item.title, f"Track {idx + 1}")
             if created:
+                src_file = created[0]
+                ext = src_file.suffix.lower() if src_file.suffix.lower() in {".m4a", ".mp3"} else ".mp3"
                 with file_lock:
-                    final_path = resolve_unique_path(output_dir, base_name, ".mp3")
-                    shutil.move(str(created[0]), str(final_path))
+                    final_path = resolve_unique_path(output_dir, base_name, ext)
+                    shutil.move(str(src_file), str(final_path))
                 ordered_results[idx] = (final_path, item)
         except Exception:
             if total_targets == 1:

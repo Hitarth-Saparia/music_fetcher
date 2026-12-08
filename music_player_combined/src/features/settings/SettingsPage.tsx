@@ -7,12 +7,13 @@ import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
 import { MusicFetcherNative } from "@/api/native-plugin";
 import { PlayerShell } from "@/components/PlayerShell";
+import { formatAudioQualityChip } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { type ExecutionMode, useAppStore } from "@/store/useAppStore";
 import { usePlayerStore } from "@/store/usePlayerStore";
 import type { AudioQuality } from "@/types/music";
 
-const QUALITY_OPTIONS: AudioQuality[] = ["128", "192", "320"];
+const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -134,7 +135,9 @@ export function SettingsPage() {
           if (!href) continue;
           const a = document.createElement("a");
           a.href = href;
-          a.download = `${t.title.replace(/[\\/:*?"<>|]/g, "_")}.mp3`;
+          const extMatch = t.filename?.match(/\.[a-z0-9]+$/i);
+          const ext = extMatch ? extMatch[0] : ".mp3";
+          a.download = `${t.title.replace(/[\\/:*?"<>|]/g, "_")}${ext}`;
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -368,10 +371,15 @@ export function SettingsPage() {
           )}
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-inkMuted">
-              Default Audio Quality
-            </span>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-inkMuted">
+                Default Audio Format
+              </span>
+              <span className="text-[11px] text-inkMuted">
+                {defaultQuality === "m4a" ? "Original M4A (Cool & Small)" : `${defaultQuality} kbps MP3`}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2">
               {QUALITY_OPTIONS.map((bitrate) => (
                 <button
                   key={bitrate}
@@ -384,7 +392,7 @@ export function SettingsPage() {
                       : "mp-elevated text-inkMuted hover:text-ink"
                   )}
                 >
-                  {bitrate} kbps
+                  {formatAudioQualityChip(bitrate)}
                 </button>
               ))}
             </div>
@@ -392,9 +400,9 @@ export function SettingsPage() {
 
           <label className="flex items-center justify-between cursor-pointer gap-3">
             <div>
-              <p className="text-sm text-ink">Embed Cover Art &amp; ID3 Tags</p>
+              <p className="text-sm text-ink">Embed Cover Art &amp; Tags</p>
               <p className="text-xs text-inkMuted">
-                Saves artwork, metadata, and synced lyrics inside MP3s
+                Saves thumbnail artwork &amp; metadata inside downloaded tracks
               </p>
             </div>
             <input

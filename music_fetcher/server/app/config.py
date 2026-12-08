@@ -18,8 +18,8 @@ STATIC_DIR = Path(
     )
 ).resolve()
 
-ALLOWED_BITRATES = {"128", "192", "320"}
-DEFAULT_QUALITY = "320"
+ALLOWED_BITRATES = {"m4a", "128", "192", "320"}
+DEFAULT_QUALITY = "m4a"
 
 ALLOWED_HOSTS = {
     "youtube.com",

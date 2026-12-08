@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import httpx
 from mutagen.id3 import APIC, ID3, ID3NoHeaderError, TALB, TIT2, TPE1, USLT
+from mutagen.mp4 import MP4, MP4Cover
 
 
 def fetch_image_bytes(url: str | None, timeout: float = 10.0) -> tuple[bytes, str] | None:
@@ -19,6 +20,66 @@ def fetch_image_bytes(url: str | None, timeout: float = 10.0) -> tuple[bytes, st
             return resp.content, content_type
     except Exception:
         return None
+
+
+def tag_mp4(
+    m4a_path: Path,
+    *,
+    title: str,
+    artist: str,
+    album: str | None = None,
+    cover_url: str | None = None,
+    embed_art: bool = True,
+    lyrics: str | None = None,
+) -> None:
+    """Write iTunes-style MP4 metadata and optional cover art onto an M4A file."""
+    tags = MP4(m4a_path)
+    tags["\xa9nam"] = [title]
+    tags["\xa9ART"] = [artist]
+    if album:
+        tags["\xa9alb"] = [album]
+    if lyrics and lyrics.strip():
+        tags["\xa9lyr"] = [lyrics.strip()]
+    if embed_art and cover_url:
+        art = fetch_image_bytes(cover_url)
+        if art:
+            image_bytes, mime = art
+            fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
+            tags["covr"] = [MP4Cover(image_bytes, imageformat=fmt)]
+    tags.save()
+
+
+def tag_audio(
+    audio_path: Path,
+    *,
+    title: str,
+    artist: str,
+    album: str | None = None,
+    cover_url: str | None = None,
+    embed_art: bool = True,
+    lyrics: str | None = None,
+) -> None:
+    """Write metadata and optional cover art onto an MP3 or M4A audio file."""
+    if audio_path.suffix.lower() == ".m4a":
+        tag_mp4(
+            audio_path,
+            title=title,
+            artist=artist,
+            album=album,
+            cover_url=cover_url,
+            embed_art=embed_art,
+            lyrics=lyrics,
+        )
+        return
+    tag_mp3(
+        audio_path,
+        title=title,
+        artist=artist,
+        album=album,
+        cover_url=cover_url,
+        embed_art=embed_art,
+        lyrics=lyrics,
+    )
 
 
 def tag_mp3(

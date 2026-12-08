@@ -30,7 +30,7 @@ class ResolveResponse(BaseModel):
 
 class DownloadRequest(BaseModel):
     url: str
-    quality: Literal["128", "192", "320"] = DEFAULT_QUALITY
+    quality: Literal["m4a", "128", "192", "320"] = DEFAULT_QUALITY
     embed_art: bool = True
     item_ids: list[str] | None = None
     collection_title: str | None = None

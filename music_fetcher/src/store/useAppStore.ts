@@ -135,7 +135,7 @@ export const useAppStore = create<AppState>()(
       theme: "light",
       executionMode: getDefaultExecutionMode(),
       backendUrl: getDefaultBackendUrl(),
-      defaultQuality: "320",
+      defaultQuality: "m4a",
       saveLocation: getDefaultSaveLocation(),
       embedArt: true,
 

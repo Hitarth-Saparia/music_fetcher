@@ -1,4 +1,4 @@
-export type AudioQuality = "128" | "192" | "320";
+export type AudioQuality = "m4a" | "128" | "192" | "320";
 export type ThemeMode = "light" | "dark";
 export type LinkSource = "youtube" | "spotify";
 export type LinkContentType = "track" | "video" | "album" | "playlist";

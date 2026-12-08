@@ -508,7 +508,13 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
         String[] parts = rest.split("/");
         if (parts.length == 0) return null;
         String candidate = parts[0].trim();
-        if (candidate.isEmpty() || candidate.toLowerCase(Locale.US).endsWith(".mp3")) {
+        String lowerCandidate = candidate.toLowerCase(Locale.US);
+        if (candidate.isEmpty()
+                || lowerCandidate.endsWith(".mp3")
+                || lowerCandidate.endsWith(".m4a")
+                || lowerCandidate.endsWith(".wav")
+                || lowerCandidate.endsWith(".ogg")
+                || lowerCandidate.endsWith(".flac")) {
             return null;
         }
         return candidate;

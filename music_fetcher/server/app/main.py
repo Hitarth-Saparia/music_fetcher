@@ -115,9 +115,10 @@ def stream_file(job_id: str, filename: str) -> FileResponse:
     file_path = job_manager.get_file_path(job_id, filename)
     if not file_path:
         raise HTTPException(status_code=404, detail="File not found")
+    media_type = "audio/mp4" if file_path.suffix.lower() == ".m4a" else "audio/mpeg"
     return FileResponse(
         path=file_path,
-        media_type="audio/mpeg",
+        media_type=media_type,
         filename=file_path.name,
     )
 

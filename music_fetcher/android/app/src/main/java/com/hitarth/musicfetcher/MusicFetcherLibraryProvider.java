@@ -179,7 +179,7 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
                 JSONObject trackObj = new JSONObject();
                 trackObj.put("id", trackId);
                 trackObj.put("filename", filename);
-                trackObj.put("title", raw.optString("title", filename.replaceFirst("(?i)\\.mp3$", "")));
+                trackObj.put("title", raw.optString("title", filename.replaceFirst("(?i)\\.(mp3|m4a)$", "")));
                 trackObj.put("artist", raw.optString("artist", "Unknown"));
                 if (!raw.optString("album", "").isEmpty()) {
                     trackObj.put("album", raw.optString("album"));
@@ -236,7 +236,7 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
             String playlistTitle
     ) {
         try {
-            String fallbackTitle = f.getName().replaceFirst("(?i)\\.mp3$", "");
+            String fallbackTitle = f.getName().replaceFirst("(?i)\\.(mp3|m4a)$", "");
             String title = fallbackTitle;
             String artist = "Downloaded";
             String album = playlistTitle != null ? playlistTitle : "";
@@ -287,7 +287,7 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
     }
 
     private static String readSidecarLrc(File mp3File) {
-        String base = mp3File.getName().replaceFirst("(?i)\\.mp3$", "");
+        String base = mp3File.getName().replaceFirst("(?i)\\.(mp3|m4a)$", "");
         File lrcFile = new File(mp3File.getParentFile(), base + ".lrc");
         if (!lrcFile.isFile() || lrcFile.length() <= 0 || lrcFile.length() > 262144) {
             return null;
@@ -314,8 +314,11 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
                 if (!child.getName().startsWith("stage_")) {
                     collectMp3Files(child, out);
                 }
-            } else if (child.getName().toLowerCase(Locale.US).endsWith(".mp3")) {
-                out.add(child);
+            } else {
+                String lower = child.getName().toLowerCase(Locale.US);
+                if (lower.endsWith(".mp3") || lower.endsWith(".m4a")) {
+                    out.add(child);
+                }
             }
         }
     }
@@ -357,7 +360,7 @@ public class MusicFetcherLibraryProvider extends ContentProvider {
     public String getType(Uri uri) {
         String path = uri.getPath();
         if (path != null && path.startsWith("/file/")) {
-            return "audio/mpeg";
+            return path.toLowerCase(Locale.US).endsWith(".m4a") ? "audio/mp4" : "audio/mpeg";
         }
         return "vnd.android.cursor.item/vnd.com.hitarth.musicfetcher.snapshot";
     }

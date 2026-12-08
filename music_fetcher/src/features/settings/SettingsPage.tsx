@@ -17,12 +17,13 @@ import { motion } from "framer-motion";
 import { toast } from "sonner";
 import { checkServerHealth, updateOnDeviceExtractor } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
+import { formatAudioQualityChip } from "@/lib/formatters";
 import { hapticLight } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { type ExecutionMode, useAppStore } from "@/store/useAppStore";
 import type { AudioQuality, ThemeMode } from "@/types/music";
 
-const QUALITY_OPTIONS: AudioQuality[] = ["128", "192", "320"];
+const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
 
 export function SettingsPage() {
   const executionMode = useAppStore((s) => s.executionMode);
@@ -269,12 +270,17 @@ export function SettingsPage() {
               </>
             )}
 
-            {/* Default Quality */}
+            {/* Default Format & Quality */}
             <div className="flex flex-col gap-2.5">
-              <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant">
-                Default quality
-              </span>
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Default bitrate">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-on-variant">
+                  Default format
+                </span>
+                <span className="font-body text-xs text-surface-foreground/55 dark:text-surface-on-variant">
+                  {defaultQuality === "m4a" ? "Original M4A · zero heat & compact" : `${defaultQuality} kbps MP3`}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Default format and bitrate">
                 {QUALITY_OPTIONS.map((bitrate) => {
                   const selected = defaultQuality === bitrate;
                   return (
@@ -290,7 +296,7 @@ export function SettingsPage() {
                           : "glass-pill text-surface-foreground/70 dark:text-surface-foreground/85 hover:bg-surface/80 dark:hover:bg-surface-foreground/15"
                       )}
                     >
-                      <span>{bitrate} kbps</span>
+                      <span>{formatAudioQualityChip(bitrate)}</span>
                     </button>
                   );
                 })}

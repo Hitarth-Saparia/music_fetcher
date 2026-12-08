@@ -8,13 +8,14 @@ import { AppShell } from "@/components/AppShell";
 import { SourceBadge } from "@/components/SourceBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { formatAudioQualityChip } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { detectMusicLink } from "@/lib/link-detector";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import type { AudioQuality } from "@/types/music";
 
-const QUALITY_OPTIONS: AudioQuality[] = ["128", "192", "320"];
+const QUALITY_OPTIONS: AudioQuality[] = ["m4a", "128", "192", "320"];
 
 export function HomePage() {
   const navigate = useNavigate();
@@ -204,12 +205,17 @@ export function HomePage() {
         {/* Frosted-Glass Options Card */}
         <section aria-label="Download options" className="w-full">
           <article className="w-full rounded-xl glass-surface p-5 flex flex-col gap-4">
-            {/* Audio Quality Chips */}
+            {/* Audio Format & Quality Chips */}
             <div className="flex flex-col gap-2.5">
-              <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-foreground/85">
-                Audio quality
-              </span>
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Bitrate selection">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-md text-surface-foreground/65 dark:text-surface-foreground/85">
+                  Audio format
+                </span>
+                <span className="font-body text-xs text-surface-foreground/55 dark:text-surface-on-variant">
+                  {quality === "m4a" ? "Original M4A · zero heat & compact" : `${quality} kbps MP3`}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2" role="group" aria-label="Audio format and bitrate selection">
                 {QUALITY_OPTIONS.map((bitrate) => {
                   const selected = quality === bitrate;
                   return (
@@ -225,7 +231,7 @@ export function HomePage() {
                           : "glass-pill text-surface-foreground/70 dark:text-surface-foreground/85 hover:bg-surface/80 dark:hover:bg-surface-foreground/15"
                       )}
                     >
-                      <span>{bitrate} kbps</span>
+                      <span>{formatAudioQualityChip(bitrate)}</span>
                     </button>
                   );
                 })}
@@ -234,13 +240,13 @@ export function HomePage() {
 
             <div className="h-px w-full bg-[var(--mf-divider)]" />
 
-            {/* Embed Cover Art & ID3 Tags Toggle */}
+            {/* Embed Cover Art & Metadata Toggle */}
             <div className="flex items-center justify-between gap-4 w-full">
               <label
                 htmlFor="embed-toggle"
                 className="font-label text-label-lg text-surface-foreground cursor-pointer"
               >
-                Embed cover art &amp; ID3 tags
+                Embed cover art &amp; tags
               </label>
               <Switch
                 id="embed-toggle"

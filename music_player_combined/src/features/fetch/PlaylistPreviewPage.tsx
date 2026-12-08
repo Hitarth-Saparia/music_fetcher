@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import {
   estimateAudioSizeBytes,
+  formatAudioQualityLabel,
   formatCollectionDuration,
   formatDuration,
   formatFileSize,
@@ -223,7 +224,7 @@ export function PlaylistPreviewPage() {
                   {[
                     `${items.length} tracks`,
                     totalDurationLabel,
-                    `${resolvedPreview.quality} kbps`,
+                    formatAudioQualityLabel(resolvedPreview.quality),
                     estimatedCollectionSizeLabel ? `~${estimatedCollectionSizeLabel}` : "",
                   ]
                     .filter(Boolean)

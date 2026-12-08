@@ -32,8 +32,16 @@ export function estimateAudioSizeBytes(
   quality: AudioQuality
 ): number {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
-  const kbps = Number(quality) || 192;
+  const kbps = quality === "m4a" ? 136 : Number(quality) || 192;
   return Math.round((durationSeconds * kbps * 1000) / 8);
+}
+
+export function formatAudioQualityLabel(quality: AudioQuality): string {
+  return quality === "m4a" ? "M4A" : `${quality} kbps`;
+}
+
+export function formatAudioQualityChip(quality: AudioQuality): string {
+  return quality === "m4a" ? "M4A" : `${quality}k`;
 }
 
 export function sanitizeBaseUrl(url: string): string {

@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 
-from mutagen.mp3 import MP3
+from mutagen import File as MutagenFile
 
 from app.config import DOWNLOADS_DIR
 from app.models import JobStatus, JobStatusResponse, OutputFile, TrackItem
 from app.providers.spotify import download_spotify, fetch_spotify_lyrics
 from app.providers.youtube import download_youtube
-from app.tagging import tag_mp3
+from app.tagging import tag_audio
 from app.validation import validate_music_url
 
 
@@ -155,18 +155,18 @@ class JobManager:
             self.update_job(job_id, status="tagging", progress=92)
 
             def _tag_one(pair: tuple[Path, TrackItem]) -> OutputFile:
-                mp3_path, item = pair
-                duration = _extract_mp3_duration(mp3_path) or item.duration
+                audio_path, item = pair
+                duration = _extract_audio_duration(audio_path) or item.duration
                 plain_lyrics: str | None = None
                 synced_lyrics: str | None = None
                 lrc_filename: str | None = None
-                if source == "spotify":
+                if parsed.source == "spotify":
                     plain_lyrics, synced_lyrics = fetch_spotify_lyrics(
                         item.title, item.artist, duration
                     )
                 readable_lyrics = plain_lyrics or synced_lyrics
-                tag_mp3(
-                    mp3_path,
+                tag_audio(
+                    audio_path,
                     title=item.title,
                     artist=item.artist,
                     album=item.album,
@@ -176,18 +176,18 @@ class JobManager:
                 )
                 lrc_content = synced_lyrics or plain_lyrics
                 if lrc_content:
-                    lrc_path = mp3_path.with_suffix(".lrc")
+                    lrc_path = audio_path.with_suffix(".lrc")
                     lrc_path.write_text(lrc_content, encoding="utf-8")
                     lrc_filename = lrc_path.name
-                size_bytes = mp3_path.stat().st_size if mp3_path.is_file() else 0
+                size_bytes = audio_path.stat().st_size if audio_path.is_file() else 0
                 return OutputFile(
-                    filename=mp3_path.name,
+                    filename=audio_path.name,
                     title=item.title,
                     artist=item.artist,
                     duration=duration,
                     size_bytes=size_bytes,
                     thumbnail=item.thumbnail,
-                    download_url=f"/files/{job_id}/{quote(mp3_path.name)}",
+                    download_url=f"/files/{job_id}/{quote(audio_path.name)}",
                     lyrics=readable_lyrics,
                     lyrics_filename=lrc_filename,
                 )
@@ -283,11 +283,11 @@ class JobManager:
         return {"playlists": playlists, "tracks": tracks}
 
 
-def _extract_mp3_duration(mp3_path: Path) -> int:
-    """Return the duration of an MP3 file in whole seconds, or 0 if unreadable."""
+def _extract_audio_duration(audio_path: Path) -> int:
+    """Return the duration of an MP3 or M4A file in whole seconds, or 0 if unreadable."""
     try:
-        audio = MP3(mp3_path)
-        length = getattr(audio.info, "length", 0) or 0
+        audio = MutagenFile(audio_path)
+        length = getattr(getattr(audio, "info", None), "length", 0) or 0
         return int(round(length)) if length > 0 else 0
     except Exception:
         return 0
