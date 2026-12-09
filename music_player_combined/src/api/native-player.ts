@@ -44,6 +44,8 @@ export interface MusicPlayerPluginInterface {
   resume(): Promise<void>;
   seekTo(options: { positionSec: number }): Promise<void>;
   stop(): Promise<void>;
+  setEqualizer(options: { enabled: boolean; preset: string }): Promise<void>;
+  setCrossfade(options: { seconds: number }): Promise<void>;
   setSystemBarsTheme(options: { dark: boolean }): Promise<void>;
   openDownloaderApp(): Promise<{ opened: boolean }>;
   addListener(

@@ -79,6 +79,20 @@ export async function resolveLink(
   });
 }
 
+export async function searchTracks(
+  baseUrl: string,
+  query: string,
+  limit = 8
+): Promise<{ items: TrackItem[] }> {
+  if (shouldUseOnDeviceEngine()) {
+    return MusicFetcherNative.search({ query, limit });
+  }
+  return requestJson<{ items: TrackItem[] }>(baseUrl, "/search", {
+    method: "POST",
+    body: JSON.stringify({ query, limit }),
+  });
+}
+
 export interface StartDownloadPayload {
   url: string;
   quality: AudioQuality;

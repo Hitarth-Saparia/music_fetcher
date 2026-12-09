@@ -28,6 +28,24 @@ export function useAudioController(): void {
   const nextTrack = usePlayerStore((s) => s.nextTrack);
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
+  const eqEnabled = usePlayerStore((s) => s.eqEnabled);
+  const eqPreset = usePlayerStore((s) => s.eqPreset);
+  const crossfadeSeconds = usePlayerStore((s) => s.crossfadeSeconds);
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    void MusicPlayerNative.setEqualizer({
+      enabled: eqEnabled,
+      preset: eqPreset,
+    }).catch(() => {});
+  }, [isAndroidNative, eqEnabled, eqPreset]);
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    void MusicPlayerNative.setCrossfade({
+      seconds: crossfadeSeconds,
+    }).catch(() => {});
+  }, [isAndroidNative, crossfadeSeconds]);
 
   // Sync downloaded tracks & playlists silently on launch and on resume
   useEffect(() => {

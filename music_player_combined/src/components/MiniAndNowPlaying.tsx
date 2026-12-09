@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AnimatePresence,
   motion,
@@ -19,13 +19,16 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
 import { formatDuration } from "@/lib/formatters";
+import { hapticLight } from "@/lib/haptics";
+import { findActiveLrcIndex, parseLrcLyrics } from "@/lib/lrc";
 import { cn } from "@/lib/utils";
-import { usePlayerStore } from "@/store/usePlayerStore";
+import { type EqPreset, usePlayerStore } from "@/store/usePlayerStore";
 import type { Track } from "@/types/player";
 
 interface UpcomingQueueEntry {
@@ -216,10 +219,17 @@ export function NowPlayingModal() {
   const setUpcomingQueue = usePlayerStore((s) => s.setUpcomingQueue);
   const clearUpcomingQueue = usePlayerStore((s) => s.clearUpcomingQueue);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
+  const eqEnabled = usePlayerStore((s) => s.eqEnabled);
+  const eqPreset = usePlayerStore((s) => s.eqPreset);
+  const crossfadeSeconds = usePlayerStore((s) => s.crossfadeSeconds);
+  const setEqualizer = usePlayerStore((s) => s.setEqualizer);
+  const setCrossfade = usePlayerStore((s) => s.setCrossfade);
 
   const [panel, setPanel] = useState<"art" | "lyrics" | "queue">("art");
   const [showSleepPicker, setShowSleepPicker] = useState(false);
+  const [showAudioFx, setShowAudioFx] = useState(false);
   const [dragSec, setDragSec] = useState<number | null>(null);
+  const activeLyricRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setDragSec(null);
@@ -254,6 +264,27 @@ export function NowPlayingModal() {
   const sleepActive =
     player.sleepAtTrackEnd ||
     (player.sleepTimerEndAt !== null && player.sleepTimerEndAt > Date.now());
+  const audioFxActive = eqEnabled || crossfadeSeconds > 0;
+
+  const parsedLyrics = useMemo(
+    () => parseLrcLyrics(track?.lyrics),
+    [track?.lyrics]
+  );
+  const activeLrcIndex = useMemo(
+    () =>
+      parsedLyrics.isSynced
+        ? findActiveLrcIndex(parsedLyrics.lines, shownPosition)
+        : -1,
+    [parsedLyrics, shownPosition]
+  );
+
+  useEffect(() => {
+    if (panel !== "lyrics" || activeLrcIndex < 0) return;
+    activeLyricRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "center",
+    });
+  }, [panel, activeLrcIndex]);
 
   return (
     <AnimatePresence>
@@ -287,18 +318,108 @@ export function NowPlayingModal() {
                 {track.playlistTitle || track.album || "All Downloads"}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowSleepPicker((v) => !v)}
-              aria-label="Sleep timer"
-              className={cn(
-                "w-10 h-10 rounded-full mp-card flex items-center justify-center",
-                sleepActive ? "text-accent" : "text-ink"
-              )}
-            >
-              <Clock className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAudioFx((v) => !v);
+                  setShowSleepPicker(false);
+                }}
+                aria-label="Equalizer and crossfade"
+                className={cn(
+                  "w-10 h-10 rounded-full mp-card flex items-center justify-center",
+                  audioFxActive ? "text-accent" : "text-ink"
+                )}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSleepPicker((v) => !v);
+                  setShowAudioFx(false);
+                }}
+                aria-label="Sleep timer"
+                className={cn(
+                  "w-10 h-10 rounded-full mp-card flex items-center justify-center",
+                  sleepActive ? "text-accent" : "text-ink"
+                )}
+              >
+                <Clock className="w-4 h-4" />
+              </button>
+            </div>
           </header>
+
+          {showAudioFx && (
+            <div className="relative z-20 mb-3 rounded-2xl mp-elevated p-3.5 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink">
+                  Equalizer
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEqualizer(!eqEnabled, eqPreset)}
+                  className={cn(
+                    "rounded-full px-3 py-1 text-[11px] font-semibold transition-colors",
+                    eqEnabled
+                      ? "bg-accent text-accentInk"
+                      : "mp-card text-inkMuted"
+                  )}
+                >
+                  {eqEnabled ? "On" : "Off"}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: "flat", label: "Flat" },
+                    { id: "bass_boost", label: "Bass Boost" },
+                    { id: "vocal", label: "Vocal" },
+                    { id: "treble", label: "Treble" },
+                    { id: "pop", label: "Pop" },
+                    { id: "rock", label: "Rock" },
+                  ] as Array<{ id: EqPreset; label: string }>
+                ).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setEqualizer(true, preset.id)}
+                    className={cn(
+                      "rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                      eqEnabled && eqPreset === preset.id
+                        ? "bg-accent text-accentInk"
+                        : "mp-card text-ink hover:bg-cardHover"
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-border/40">
+                <span className="text-xs font-semibold text-ink">
+                  Crossfade
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {[0, 2, 4, 6, 8].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setCrossfade(sec)}
+                      className={cn(
+                        "rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        crossfadeSeconds === sec
+                          ? "bg-accent text-accentInk"
+                          : "mp-card text-ink hover:bg-cardHover"
+                      )}
+                    >
+                      {sec === 0 ? "Off" : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {showSleepPicker && (
             <div className="relative z-20 mb-3 rounded-2xl mp-elevated p-3 flex flex-wrap gap-2 justify-center">
@@ -339,10 +460,45 @@ export function NowPlayingModal() {
 
             {panel === "lyrics" && (
               <div className="h-full rounded-2xl mp-card p-4 overflow-y-auto">
-                <p className="text-xs font-semibold uppercase tracking-wider text-inkMuted mb-3">
-                  Lyrics
-                </p>
-                {track.lyrics ? (
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
+                    {parsedLyrics.isSynced ? "Synced Lyrics" : "Lyrics"}
+                  </p>
+                  {parsedLyrics.isSynced && (
+                    <span className="text-[11px] text-inkMuted">
+                      Tap a line to seek
+                    </span>
+                  )}
+                </div>
+                {parsedLyrics.isSynced ? (
+                  <div className="flex flex-col gap-3 py-4">
+                    {parsedLyrics.lines.map((line, idx) => {
+                      const isActive = idx === activeLrcIndex;
+                      const isPast = activeLrcIndex >= 0 && idx < activeLrcIndex;
+                      return (
+                        <button
+                          key={`${line.timeSec}-${idx}`}
+                          ref={isActive ? activeLyricRef : undefined}
+                          type="button"
+                          onClick={() => {
+                            void hapticLight();
+                            seekTo(line.timeSec);
+                          }}
+                          className={cn(
+                            "text-left text-lg leading-snug transition-all duration-200 rounded-lg px-1 py-0.5",
+                            isActive
+                              ? "text-ink font-bold scale-[1.02] origin-left"
+                              : isPast
+                                ? "text-inkMuted/60 font-medium hover:text-ink"
+                                : "text-inkMuted font-medium hover:text-ink"
+                          )}
+                        >
+                          {line.text}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : track.lyrics ? (
                   <p className="whitespace-pre-wrap text-base leading-relaxed text-ink font-medium">
                     {track.lyrics}
                   </p>

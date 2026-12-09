@@ -1110,6 +1110,72 @@ public class MusicFetcherPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void search(PluginCall call) {
+        String query = call.getString("query", "").trim();
+        int limit = Math.max(1, Math.min(15, call.getInt("limit", 8)));
+        if (query.isEmpty()) {
+            call.reject("Search query must not be empty.");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                ensureInitialized();
+                YoutubeDLRequest request = new YoutubeDLRequest("ytsearch" + limit + ":" + query);
+                request.addOption("--dump-single-json");
+                request.addOption("--flat-playlist");
+                request.addOption("--socket-timeout", "8");
+                request.addOption("--no-warnings");
+                request.addOption("--no-check-formats");
+                request.addOption("--ignore-no-formats-error");
+                request.addOption("--no-write-subs");
+                request.addOption("--no-write-auto-subs");
+                request.addOption("--no-exec");
+                request.addOption("--skip-download");
+                request.addOption("--ignore-errors");
+                request.addOption("--force-ipv4");
+                request.addOption("--extractor-args", "youtube:player_client=android_vr,tv");
+
+                YoutubeDLResponse response = YoutubeDL.getInstance().execute(request);
+                String out = response.getOut();
+                if (out == null || out.trim().isEmpty()) {
+                    throw new RuntimeException("No search results returned.");
+                }
+
+                JSONObject root = new JSONObject(out.trim());
+                JSONArray entries = root.optJSONArray("entries");
+                JSArray itemsArr = new JSArray();
+                if (entries != null) {
+                    for (int i = 0; i < entries.length(); i++) {
+                        JSONObject entry = entries.optJSONObject(i);
+                        if (entry == null) continue;
+                        String id = optNullableString(entry, "id", "");
+                        if (id.isEmpty()) continue;
+                        String title = optNullableString(entry, "title", "YouTube Audio");
+                        String artist = optNullableString(
+                                entry,
+                                "uploader",
+                                optNullableString(entry, "channel", "YouTube")
+                        );
+                        int duration = entry.optInt("duration", 0);
+                        String thumb = pickThumbnail(entry);
+                        if (thumb == null || thumb.isEmpty()) {
+                            thumb = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+                        }
+                        String watchUrl = "https://www.youtube.com/watch?v=" + id;
+                        itemsArr.put(new TrackMeta(id, title, artist, duration, thumb, watchUrl).toJS());
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("items", itemsArr);
+                call.resolve(ret);
+            } catch (Throwable e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Search failed.");
+            }
+        });
+    }
+
+    @PluginMethod
     public void startDownload(PluginCall call) {
         try {
             String url = call.getString("url", "");
@@ -1293,10 +1359,10 @@ public class MusicFetcherPlugin extends Plugin {
         req.addOption("--newline");
         req.addOption("--no-warnings");
         req.addOption("--no-mtime");
-        req.addOption("-N", "4");
+        req.addOption("-N", "8");
         req.addOption("--http-chunk-size", "10485760");
         req.addOption("--buffer-size", "256K");
-        req.addOption("--socket-timeout", "10");
+        req.addOption("--socket-timeout", "8");
         req.addOption("--retries", "2");
         req.addOption("--fragment-retries", "2");
         if (allowAria2c && aria2cReady) {
@@ -1305,7 +1371,7 @@ public class MusicFetcherPlugin extends Plugin {
             req.addOption("--downloader", "m3u8:native");
             req.addOption(
                     "--downloader-args",
-                    "aria2c:-x 8 -s 8 -k 1M --min-split-size=512K --max-connection-per-server=8 --summary-interval=1 --file-allocation=none"
+                    "aria2c:-x 16 -s 16 -k 256K --min-split-size=256K --max-connection-per-server=16 --connect-timeout=5 --summary-interval=1 --file-allocation=none"
             );
         }
         if (forceIpv4) {

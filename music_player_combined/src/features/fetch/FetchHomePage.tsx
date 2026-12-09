@@ -1,16 +1,17 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ClipboardPaste, Loader2 } from "lucide-react";
+import { ClipboardPaste, Download, Loader2, Search } from "lucide-react";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { resolveLink, startDownload } from "@/api/client";
+import { resolveLink, searchTracks, startDownload } from "@/api/client";
 import { AppShell } from "@/components/AppShell";
 import { SourceBadge } from "@/components/SourceBadge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDuration } from "@/lib/formatters";
 import { hapticError, hapticLight, hapticMedium } from "@/lib/haptics";
 import { detectMusicLink } from "@/lib/link-detector";
 import { useAppStore } from "@/store/useAppStore";
-import type { AudioQuality } from "@/types/music";
+import type { AudioQuality, TrackItem } from "@/types/music";
 
 const ORIGINAL_QUALITY: AudioQuality = "m4a";
 
@@ -33,9 +34,16 @@ export function FetchHomePage() {
 
   const [urlInput, setUrlInput] = useState("");
   const [isResolving, setIsResolving] = useState(false);
+  const [searchResults, setSearchResults] = useState<TrackItem[]>([]);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
+  const trimmedInput = urlInput.trim();
+  const isUrlLike =
+    /^https?:\/\//i.test(trimmedInput) ||
+    /(youtube\.com|youtu\.be|spotify\.com)/i.test(trimmedInput);
   const detection = useMemo(() => detectMusicLink(urlInput), [urlInput]);
-  const hasTypedInvalid = urlInput.trim().length > 0 && !detection.isValid;
+  const hasTypedInvalid = isUrlLike && !detection.isValid;
+  const isSearchMode = trimmedInput.length > 0 && !isUrlLike;
 
   const handlePaste = async () => {
     void hapticLight();
@@ -54,8 +62,81 @@ export function FetchHomePage() {
     }
   };
 
+  const handleDownloadSearchResult = async (item: TrackItem) => {
+    const watchUrl =
+      item.url || `https://www.youtube.com/watch?v=${item.id}`;
+    void hapticMedium();
+    setDownloadingId(item.id);
+    try {
+      const { job_id } = await startDownload(backendUrl, {
+        url: watchUrl,
+        quality: ORIGINAL_QUALITY,
+        embed_art: embedArt,
+        item_ids: [item.id],
+        items: [{ ...item, url: watchUrl }],
+        collection_title: item.title,
+        collection_type: "video",
+        collection_thumbnail: item.thumbnail,
+      });
+
+      enqueueItem({
+        id: `${job_id}-${Date.now()}`,
+        jobId: job_id,
+        url: watchUrl,
+        title: item.title,
+        artist: item.artist || "YouTube",
+        thumbnail: item.thumbnail ?? null,
+        source: "youtube",
+        quality: ORIGINAL_QUALITY,
+        embedArt,
+        itemIds: [item.id],
+        contentType: "video",
+        collectionTitle: item.title,
+        collectionThumbnail: item.thumbnail ?? null,
+        status: "queued",
+        progress: 0,
+        completedCount: 0,
+        totalCount: 1,
+        createdAt: Date.now(),
+      });
+
+      toast.success(`Queued "${item.title}"`);
+      navigate("/queue");
+    } catch (err) {
+      void hapticError();
+      toast.error(
+        err instanceof Error ? err.message : "Failed to start download"
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   const handleFetch = async (event: FormEvent) => {
     event.preventDefault();
+    if (isSearchMode) {
+      void hapticMedium();
+      setIsResolving(true);
+      setSearchResults([]);
+      try {
+        const res = await searchTracks(backendUrl, trimmedInput, 8);
+        setSearchResults(res.items ?? []);
+        if (!res.items || res.items.length === 0) {
+          toast.info("No matching tracks found");
+        }
+      } catch (err) {
+        void hapticError();
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : "Search failed. Check your connection."
+        );
+      } finally {
+        setIsResolving(false);
+      }
+      return;
+    }
+
     if (!detection.isValid || !detection.source) {
       void hapticError();
       toast.error(detection.helperText);
@@ -155,7 +236,7 @@ export function FetchHomePage() {
             Fetch any track.
           </h1>
           <p className="font-body text-body-md text-surface-foreground/65 dark:text-surface-on-variant text-pretty max-w-xs">
-            Paste a YouTube or Spotify link. Saves original audio with cover art.
+            Search by song name or paste a YouTube / Spotify link.
           </p>
         </section>
 
@@ -176,11 +257,14 @@ export function FetchHomePage() {
               </label>
               <input
                 id="track-url"
-                type="url"
-                inputMode="url"
+                type="text"
+                inputMode="search"
                 value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Paste link here"
+                onChange={(e) => {
+                  setUrlInput(e.target.value);
+                  if (!e.target.value.trim()) setSearchResults([]);
+                }}
+                placeholder="Song name or paste link"
                 className="w-full bg-transparent border-0 p-0 font-body text-body-md text-surface-foreground placeholder:text-surface-foreground/60 dark:placeholder:text-surface-on-variant focus:ring-0 focus:outline-none"
               />
               <button
@@ -192,6 +276,11 @@ export function FetchHomePage() {
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     <span>Wait</span>
+                  </>
+                ) : isSearchMode ? (
+                  <>
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                    <span>Search</span>
                   </>
                 ) : (
                   <span>Fetch</span>
@@ -207,7 +296,7 @@ export function FetchHomePage() {
           />
         </section>
 
-        {/* Loading Skeleton or Empty State Helper */}
+        {/* Loading Skeleton, Search Results, or Helper */}
         {isResolving ? (
           <div
             aria-label="Resolving track metadata"
@@ -219,10 +308,59 @@ export function FetchHomePage() {
               <Skeleton className="h-3 w-2/5 bg-surface-foreground/10" />
             </div>
           </div>
+        ) : searchResults.length > 0 ? (
+          <div className="w-full flex flex-col gap-2 pb-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-surface-foreground/60 px-1">
+              Search Results
+            </p>
+            {searchResults.map((item) => {
+              const busy = downloadingId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl glass-surface p-2.5 flex items-center gap-3"
+                >
+                  {item.thumbnail ? (
+                    <img
+                      src={item.thumbnail}
+                      alt={item.title}
+                      className="w-11 h-11 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 rounded-lg bg-surface-foreground/10 shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-surface-foreground truncate">
+                      {item.title}
+                    </p>
+                    <p className="text-xs text-surface-foreground/65 truncate">
+                      {item.artist}
+                      {item.duration ? ` · ${formatDuration(item.duration)}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleDownloadSearchResult(item)}
+                    aria-label={`Download ${item.title}`}
+                    className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 hover:opacity-90 active:scale-95 disabled:opacity-60"
+                  >
+                    {busy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className="flex items-center justify-center pt-2 pb-4">
             <p className="font-body text-body-sm text-surface-foreground/65 dark:text-surface-on-variant text-center">
-              {detection.helperText}
+              {isSearchMode
+                ? "Press Search to find and download tracks"
+                : detection.helperText}
             </p>
           </div>
         )}

@@ -4,6 +4,8 @@ import { persist } from "zustand/middleware";
 import { MusicPlayerNative } from "@/api/native-player";
 import type { Playlist, RepeatMode, Track } from "@/types/player";
 
+export type EqPreset = "flat" | "bass_boost" | "vocal" | "treble" | "pop" | "rock";
+
 export interface PlaybackState {
   currentTrackId: string | null;
   queueIds: string[];
@@ -30,6 +32,9 @@ export interface PlayerStore {
   musicFetcherInstalled: boolean;
   permissionMissing: boolean;
   nowPlayingOpen: boolean;
+  eqEnabled: boolean;
+  eqPreset: EqPreset;
+  crossfadeSeconds: number;
 
   tracks: Track[];
   syncedPlaylists: Playlist[];
@@ -86,6 +91,8 @@ export interface PlayerStore {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   setSleepTimer: (mode: number | "track_end" | null) => void;
+  setEqualizer: (enabled: boolean, preset: EqPreset) => void;
+  setCrossfade: (seconds: number) => void;
 
   toggleLike: (trackId: string) => void;
   createPlaylist: (title: string, initialTrackId?: string) => string;
@@ -133,6 +140,9 @@ export const usePlayerStore = create<PlayerStore>()(
     (set, get) => ({
       theme: "dark",
       useCloudBackdrop: true,
+      eqEnabled: false,
+      eqPreset: "flat",
+      crossfadeSeconds: 0,
       includeAllDeviceAudio: false,
       serverUrl: "",
       isSyncing: false,
@@ -862,6 +872,21 @@ export const usePlayerStore = create<PlayerStore>()(
           };
         }),
 
+      setEqualizer: (enabled, preset) => {
+        set({ eqEnabled: enabled, eqPreset: preset });
+        if (Capacitor.isNativePlatform()) {
+          void MusicPlayerNative.setEqualizer({ enabled, preset }).catch(() => {});
+        }
+      },
+
+      setCrossfade: (seconds) => {
+        const clamped = Math.max(0, Math.min(12, seconds));
+        set({ crossfadeSeconds: clamped });
+        if (Capacitor.isNativePlatform()) {
+          void MusicPlayerNative.setCrossfade({ seconds: clamped }).catch(() => {});
+        }
+      },
+
       toggleLike: (trackId) =>
         set((state) => {
           const exists = state.likedTrackIds.includes(trackId);
@@ -929,6 +954,9 @@ export const usePlayerStore = create<PlayerStore>()(
         useCloudBackdrop: state.useCloudBackdrop,
         includeAllDeviceAudio: state.includeAllDeviceAudio,
         serverUrl: state.serverUrl,
+        eqEnabled: state.eqEnabled,
+        eqPreset: state.eqPreset,
+        crossfadeSeconds: state.crossfadeSeconds,
         customPlaylists: state.customPlaylists,
         likedTrackIds: state.likedTrackIds,
         recentTrackIds: state.recentTrackIds,

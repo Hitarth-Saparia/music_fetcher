@@ -11,6 +11,7 @@ export interface MusicFetcherPluginInterface {
   checkHealth(): Promise<{ status: string; mode: string }>;
   updateExtractor(): Promise<{ status: string }>;
   resolve(options: { url: string }): Promise<ResolveResponse>;
+  search(options: { query: string; limit?: number }): Promise<{ items: TrackItem[] }>;
   startDownload(options: {
     url: string;
     quality: AudioQuality;
