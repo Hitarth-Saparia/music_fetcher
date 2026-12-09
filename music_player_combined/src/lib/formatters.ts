@@ -59,10 +59,6 @@ export function formatAudioQualityLabel(quality: AudioQuality): string {
   return quality === "m4a" ? "M4A" : `${quality} kbps`;
 }
 
-export function formatAudioQualityChip(quality: AudioQuality): string {
-  return quality === "m4a" ? "M4A" : `${quality}k`;
-}
-
 export function sanitizeBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, "");
 }
