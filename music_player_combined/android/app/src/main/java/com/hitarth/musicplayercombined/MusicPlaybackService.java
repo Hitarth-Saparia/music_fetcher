@@ -15,7 +15,6 @@ import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
-import android.media.audiofx.Equalizer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -128,27 +127,7 @@ public class MusicPlaybackService extends Service {
         if (rep != null) sharedRepeatMode = rep;
     }
 
-    private static volatile boolean sharedEqEnabled = false;
-    private static volatile String sharedEqPreset = "flat";
-    private static volatile int sharedCrossfadeSeconds = 0;
-    private static volatile MusicPlaybackService activeInstance = null;
-
-    public static void setEqualizerConfig(boolean enabled, String preset) {
-        sharedEqEnabled = enabled;
-        sharedEqPreset = preset != null ? preset : "flat";
-        MusicPlaybackService inst = activeInstance;
-        if (inst != null && inst.handler != null) {
-            inst.handler.post(inst::applyEqualizer);
-        }
-    }
-
-    public static void setCrossfadeConfig(int seconds) {
-        sharedCrossfadeSeconds = Math.max(0, Math.min(12, seconds));
-    }
-
     private MediaPlayer mediaPlayer;
-    private Equalizer equalizer;
-    private boolean fadeInOnNextStart = false;
     private MediaSession mediaSession;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
@@ -197,12 +176,11 @@ public class MusicPlaybackService extends Service {
                     if (mediaPlayer.isPlaying()) {
                         double pos = mediaPlayer.getCurrentPosition() / 1000.0;
                         double dur = Math.max(currentDurationSec, mediaPlayer.getDuration() / 1000.0);
-                        applyCrossfadeVolume(pos, dur);
                         Callback cb = callback;
                         if (cb != null) {
                             cb.onProgress(pos, dur, currentTrackId);
                         }
-                        handler.postDelayed(this, sharedCrossfadeSeconds > 0 && dur > 0 && pos >= dur - sharedCrossfadeSeconds ? 150 : 450);
+                        handler.postDelayed(this, 450);
                         return;
                     }
                 } catch (Exception ignored) {
@@ -216,7 +194,6 @@ public class MusicPlaybackService extends Service {
     public void onCreate() {
         super.onCreate();
         serviceRunning = true;
-        activeInstance = this;
         handler = new Handler(Looper.getMainLooper());
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         createNotificationChannel();
@@ -421,18 +398,6 @@ public class MusicPlaybackService extends Service {
                 isPrepared = true;
                 double realDur = mp.getDuration() > 0 ? mp.getDuration() / 1000.0 : currentDurationSec;
                 currentDurationSec = realDur;
-                applyEqualizer();
-                if (fadeInOnNextStart && sharedCrossfadeSeconds > 0) {
-                    try {
-                        mp.setVolume(0.15f, 0.15f);
-                    } catch (Exception ignored) {
-                    }
-                } else {
-                    try {
-                        mp.setVolume(1.0f, 1.0f);
-                    } catch (Exception ignored) {
-                    }
-                }
                 if (playWhenReady) {
                     mp.start();
                 }
@@ -475,7 +440,6 @@ public class MusicPlaybackService extends Service {
             return;
         }
         if (!nativeQueue.isEmpty()) {
-            fadeInOnNextStart = sharedCrossfadeSeconds > 0;
             skipToNext(true);
             return;
         }
@@ -762,93 +726,7 @@ public class MusicPlaybackService extends Service {
         );
     }
 
-    private void applyCrossfadeVolume(double pos, double dur) {
-        if (mediaPlayer == null || !isPrepared) return;
-        int cf = sharedCrossfadeSeconds;
-        if (cf <= 0 || dur <= cf + 1.0 || "one".equals(repeatMode)) {
-            if (fadeInOnNextStart) {
-                fadeInOnNextStart = false;
-                try {
-                    mediaPlayer.setVolume(1.0f, 1.0f);
-                } catch (Exception ignored) {
-                }
-            }
-            return;
-        }
-        try {
-            double fadeInDur = Math.min(2.0, cf * 0.5);
-            if (fadeInOnNextStart && pos < fadeInDur) {
-                float vol = (float) Math.max(0.15, Math.min(1.0, pos / Math.max(0.25, fadeInDur)));
-                mediaPlayer.setVolume(vol, vol);
-                return;
-            }
-            fadeInOnNextStart = false;
-            double remaining = dur - pos;
-            if (remaining <= cf) {
-                float vol = (float) Math.max(0.05, Math.min(1.0, remaining / cf));
-                mediaPlayer.setVolume(vol, vol);
-            } else {
-                mediaPlayer.setVolume(1.0f, 1.0f);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void applyEqualizer() {
-        if (mediaPlayer == null || !isPrepared) return;
-        try {
-            if (equalizer == null) {
-                equalizer = new Equalizer(0, mediaPlayer.getAudioSessionId());
-            }
-            equalizer.setEnabled(sharedEqEnabled);
-            if (!sharedEqEnabled) return;
-
-            short numBands = equalizer.getNumberOfBands();
-            short[] range = equalizer.getBandLevelRange();
-            short minLvl = range[0];
-            short maxLvl = range[1];
-            int mid = (minLvl + maxLvl) / 2;
-            int span = Math.max(1, (maxLvl - minLvl) / 2);
-
-            for (short b = 0; b < numBands; b++) {
-                int freqHz = equalizer.getCenterFreq(b) / 1000;
-                double gainNorm = 0.0;
-                switch (sharedEqPreset) {
-                    case "bass_boost":
-                        gainNorm = freqHz < 150 ? 0.85 : (freqHz < 400 ? 0.45 : 0.0);
-                        break;
-                    case "vocal":
-                        gainNorm = (freqHz >= 500 && freqHz <= 4000) ? 0.65 : -0.25;
-                        break;
-                    case "treble":
-                        gainNorm = freqHz >= 3000 ? 0.8 : (freqHz >= 1000 ? 0.25 : -0.15);
-                        break;
-                    case "pop":
-                        gainNorm = freqHz < 160 ? 0.35 : (freqHz <= 2500 ? 0.5 : 0.4);
-                        break;
-                    case "rock":
-                        gainNorm = freqHz < 180 ? 0.65 : (freqHz >= 2500 ? 0.6 : -0.15);
-                        break;
-                    default:
-                        gainNorm = 0.0;
-                        break;
-                }
-                short level = (short) Math.max(minLvl, Math.min(maxLvl, Math.round(mid + gainNorm * span)));
-                equalizer.setBandLevel(b, level);
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Equalizer setup failed: " + e.getMessage());
-        }
-    }
-
     private void releasePlayer() {
-        if (equalizer != null) {
-            try {
-                equalizer.release();
-            } catch (Exception ignored) {
-            }
-            equalizer = null;
-        }
         if (mediaPlayer != null) {
             try {
                 if (mediaPlayer.isPlaying()) mediaPlayer.stop();
@@ -873,7 +751,6 @@ public class MusicPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
-        if (activeInstance == this) activeInstance = null;
         serviceRunning = false;
         if (handler != null) handler.removeCallbacksAndMessages(null);
         releasePlayer();

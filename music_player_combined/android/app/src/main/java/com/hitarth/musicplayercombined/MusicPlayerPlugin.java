@@ -760,21 +760,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
     }
 
     @PluginMethod
-    public void setEqualizer(PluginCall call) {
-        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
-        String preset = call.getString("preset", "flat");
-        MusicPlaybackService.setEqualizerConfig(enabled, preset);
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void setCrossfade(PluginCall call) {
-        int seconds = call.getInt("seconds", 0);
-        MusicPlaybackService.setCrossfadeConfig(seconds);
-        call.resolve();
-    }
-
-    @PluginMethod
     public void setSystemBarsTheme(PluginCall call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", true));
         if (getActivity() == null) {
