@@ -149,9 +149,9 @@ final class LocalLibraryScanner {
                 } else if (!collectionThumbnail.isEmpty()) {
                     trackObj.put("thumbnail", collectionThumbnail);
                 }
-                String lyrics = raw.optString("lyrics", "");
-                if (lyrics.isEmpty()) {
-                    lyrics = readSidecarLrc(mp3File);
+                String lyrics = readSidecarLrc(mp3File);
+                if (lyrics == null || lyrics.isEmpty()) {
+                    lyrics = raw.optString("lyrics", "");
                 }
                 if (lyrics != null && !lyrics.isEmpty()) {
                     trackObj.put("lyrics", lyrics);
@@ -233,9 +233,9 @@ final class LocalLibraryScanner {
         }
     }
 
-    private static String readSidecarLrc(File mp3File) {
-        String base = mp3File.getName().replaceFirst("(?i)\\.mp3$", "");
-        File lrcFile = new File(mp3File.getParentFile(), base + ".lrc");
+    private static String readSidecarLrc(File audioFile) {
+        String base = audioFile.getName().replaceFirst("(?i)\\.(mp3|m4a|aac|ogg|opus|flac|wav)$", "");
+        File lrcFile = new File(audioFile.getParentFile(), base + ".lrc");
         if (!lrcFile.isFile() || lrcFile.length() <= 0 || lrcFile.length() > 262144) {
             return null;
         }
@@ -243,9 +243,7 @@ final class LocalLibraryScanner {
             byte[] buf = new byte[(int) lrcFile.length()];
             int r = in.read(buf);
             if (r > 0) {
-                return new String(buf, 0, r, StandardCharsets.UTF_8)
-                        .replaceAll("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*", "")
-                        .trim();
+                return new String(buf, 0, r, StandardCharsets.UTF_8).trim();
             }
         } catch (Exception ignored) {
         }

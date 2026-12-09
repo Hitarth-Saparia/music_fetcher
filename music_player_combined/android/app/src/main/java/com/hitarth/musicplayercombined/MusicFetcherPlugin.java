@@ -1736,8 +1736,9 @@ public class MusicFetcherPlugin extends Plugin {
                                 fileObj.put("size_bytes", finalMp3.length());
                                 fileObj.put("thumbnail", item.thumbnail);
                                 fileObj.put("download_url", Uri.fromFile(finalMp3).toString());
-                                if (readableLyrics != null && !readableLyrics.isEmpty()) {
-                                    fileObj.put("lyrics", readableLyrics);
+                                String storedLyrics = (lrcContent != null && !lrcContent.isEmpty()) ? lrcContent : readableLyrics;
+                                if (storedLyrics != null && !storedLyrics.isEmpty()) {
+                                    fileObj.put("lyrics", storedLyrics);
                                 }
                                 if (lrcFilename != null) {
                                     fileObj.put("lyrics_filename", lrcFilename);
@@ -2109,9 +2110,7 @@ public class MusicFetcherPlugin extends Plugin {
                             byte[] buf = new byte[(int) lrcFile.length()];
                             int r = in.read(buf);
                             if (r > 0) {
-                                lyrics = new String(buf, 0, r, StandardCharsets.UTF_8)
-                                        .replaceAll("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*", "")
-                                        .trim();
+                                lyrics = new String(buf, 0, r, StandardCharsets.UTF_8).trim();
                             }
                         } catch (Exception ignored) {
                         }
