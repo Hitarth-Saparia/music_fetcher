@@ -361,7 +361,7 @@ export function NowPlayingModal() {
                   exit={{ y: "100%" }}
                   transition={{ type: "spring", damping: 30, stiffness: 320 }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-h-[82dvh] rounded-t-3xl mp-elevated px-4 pt-3 pb-5 safe-bottom flex flex-col gap-3 shadow-2xl"
+                  className="w-full max-h-[82dvh] rounded-t-3xl mp-elevated px-4 pt-3 safe-bottom flex flex-col gap-3 shadow-2xl"
                 >
                   <button
                     type="button"

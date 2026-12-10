@@ -202,7 +202,7 @@
   }
 
   .safe-bottom {
-    padding-bottom: max(0.625rem, var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px)));
+    padding-bottom: calc(0.75rem + var(--mp-safe-bottom, env(safe-area-inset-bottom, 0px))) !important;
   }
 
   [data-sonner-toaster][data-y-position="top"] {
