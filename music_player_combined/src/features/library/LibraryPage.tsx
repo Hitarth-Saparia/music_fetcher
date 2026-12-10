@@ -7,6 +7,7 @@ import {
   List,
   Play,
   Plus,
+  Search,
   Shuffle,
   User,
 } from "lucide-react";
@@ -114,40 +115,60 @@ export function LibraryPage() {
   }, [selectedArtist, tracks]);
 
   return (
-    <PlayerShell title="Your Library">
-      <div className="flex flex-col gap-3.5 mt-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {(["playlists", "albums", "artists", "songs"] as LibTab[]).map(
-              (item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => {
-                    setTab(item);
-                    setSelectedArtist(null);
-                  }}
-                  className={cn(
-                    "rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors shrink-0",
-                    tab === item
-                      ? "bg-accent text-accentInk"
-                      : "mp-card text-inkMuted hover:text-ink"
-                  )}
-                >
-                  {item}
-                </button>
-              )
-            )}
+    <PlayerShell
+      topBar={
+        <header className="w-full max-w-2xl mx-auto px-4 safe-top pb-2 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-accent text-accentInk flex items-center justify-center text-xs font-extrabold shrink-0">
+              M
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink truncate">
+              Your Library
+            </h1>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setCreating((v) => !v)}
-            aria-label="New playlist"
-            className="rounded-full mp-card w-8 h-8 flex items-center justify-center text-ink hover:bg-cardHover shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate("/search")}
+              aria-label="Search library"
+              className="w-9 h-9 rounded-full mp-card flex items-center justify-center text-ink hover:bg-cardHover"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreating((v) => !v)}
+              aria-label="New playlist"
+              className="w-9 h-9 rounded-full mp-card flex items-center justify-center text-ink hover:bg-cardHover"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+      }
+    >
+      <div className="flex flex-col gap-3 mt-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          {(["playlists", "albums", "artists", "songs"] as LibTab[]).map(
+            (item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => {
+                  setTab(item);
+                  setSelectedArtist(null);
+                }}
+                className={cn(
+                  "rounded-full px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors shrink-0",
+                  tab === item
+                    ? "bg-accent text-accentInk"
+                    : "mp-card text-inkMuted hover:text-ink"
+                )}
+              >
+                {item}
+              </button>
+            )
+          )}
         </div>
 
         {/* Spotify-style Sort + Grid/List row */}

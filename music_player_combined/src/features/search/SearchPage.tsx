@@ -91,7 +91,7 @@ export function SearchPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Songs, playlists, or artists..."
+            placeholder="What do you want to listen to?"
             className="w-full bg-transparent border-0 p-0 text-sm text-ink placeholder:text-inkMuted focus:ring-0 focus:outline-none appearance-none"
           />
           {query && (
@@ -125,6 +125,69 @@ export function SearchPage() {
             )
           )}
         </div>
+
+        {!q && filter === "all" && (
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-sm font-bold text-ink">Browse your library</h2>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                {
+                  title: "Liked Songs",
+                  subtitle: "Your favorites",
+                  gradient: "from-sky-500/80 to-indigo-600/80",
+                  onClick: () => navigate("/playlist/smart-liked"),
+                },
+                {
+                  title: "All Downloads",
+                  subtitle: `${tracks.length} offline`,
+                  gradient: "from-cyan-500/80 to-blue-600/80",
+                  onClick: () => navigate("/playlist/smart-all"),
+                },
+                {
+                  title: "Playlists",
+                  subtitle: `${allPlaylists.length} collections`,
+                  gradient: "from-teal-500/80 to-sky-600/80",
+                  onClick: () => setFilter("playlists"),
+                },
+                {
+                  title: "Artists",
+                  subtitle: `${artists.length} artists`,
+                  gradient: "from-indigo-500/80 to-violet-600/80",
+                  onClick: () => setFilter("artists"),
+                },
+                {
+                  title: "All Songs",
+                  subtitle: "Quick filter",
+                  gradient: "from-blue-500/80 to-cyan-600/80",
+                  onClick: () => setFilter("songs"),
+                },
+                {
+                  title: "Fetch Music",
+                  subtitle: "Search or paste link",
+                  gradient: "from-sky-600/80 to-slate-700/80",
+                  onClick: () => navigate("/fetch"),
+                },
+              ].map((tile) => (
+                <button
+                  key={tile.title}
+                  type="button"
+                  onClick={tile.onClick}
+                  className={cn(
+                    "relative overflow-hidden rounded-xl p-3.5 h-20 text-left bg-gradient-to-br text-white shadow-sm hover:opacity-95 active:scale-[0.98] transition-all",
+                    tile.gradient
+                  )}
+                >
+                  <p className="text-sm font-extrabold leading-tight">
+                    {tile.title}
+                  </p>
+                  <p className="text-[11px] text-white/80 mt-0.5">
+                    {tile.subtitle}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {(filter === "all" || filter === "playlists") &&
           matchingPlaylists.length > 0 && (

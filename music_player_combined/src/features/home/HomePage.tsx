@@ -6,7 +6,6 @@ import {
   ExternalLink,
   FolderOpen,
   Headphones,
-  Play,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -114,7 +113,7 @@ export function HomePage() {
     return smart;
   }, [customPlaylists, likedTrackIds, syncedPlaylists, tracks]);
 
-  const quickGrid = allPlaylists.slice(0, 6);
+  const quickGrid = allPlaylists.slice(0, 8);
   const topArtists = useMemo(() => {
     const map = new Map<string, Track[]>();
     for (const t of tracks) {
@@ -183,15 +182,11 @@ export function HomePage() {
                 .map((id) => trackById.get(id))
                 .filter((t): t is Track => Boolean(t));
               return (
-                <div
+                <button
                   key={pl.id}
+                  type="button"
                   onClick={() => navigate(`/playlist/${pl.id}`)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") navigate(`/playlist/${pl.id}`);
-                  }}
-                  className="group relative flex items-center gap-2.5 rounded-xl mp-card overflow-hidden pr-2 cursor-pointer hover:bg-cardHover transition-colors"
+                  className="flex items-center gap-2.5 rounded-lg mp-card overflow-hidden pr-2.5 h-14 text-left hover:bg-cardHover active:scale-[0.98] transition-all"
                 >
                   <PlaylistCover
                     playlistId={pl.id}
@@ -199,25 +194,12 @@ export function HomePage() {
                     thumbnail={pl.thumbnail}
                     tracks={plTracks}
                     title={pl.title}
-                    className="w-14 h-14 shrink-0"
+                    className="w-14 h-14 shrink-0 rounded-none"
                   />
-                  <span className="text-xs font-semibold text-ink line-clamp-2 flex-1">
+                  <span className="text-xs font-bold text-ink line-clamp-2 flex-1 leading-tight">
                     {pl.title}
                   </span>
-                  {plTracks.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playPlaylist(plTracks.map((t) => t.id));
-                      }}
-                      aria-label={`Play ${pl.title}`}
-                      className="w-8 h-8 rounded-full bg-accent text-accentInk flex items-center justify-center shrink-0 shadow active:scale-95 transition-transform"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                    </button>
-                  )}
-                </div>
+                </button>
               );
             })}
           </section>

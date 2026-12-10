@@ -12,6 +12,7 @@ import {
   GripVertical,
   Heart,
   ListMusic,
+  MoreVertical,
   Pause,
   Play,
   Repeat,
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
+import { TrackActionSheet } from "@/components/TrackActionSheet";
 import { formatDuration } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/usePlayerStore";
@@ -222,6 +224,7 @@ export function NowPlayingModal() {
 
   const [panel, setPanel] = useState<"art" | "queue">(nowPlayingTab);
   const [showSleepPicker, setShowSleepPicker] = useState(false);
+  const [showTrackMenu, setShowTrackMenu] = useState(false);
   const [dragSec, setDragSec] = useState<number | null>(null);
 
   useEffect(() => {
@@ -298,14 +301,11 @@ export function NowPlayingModal() {
             </div>
             <button
               type="button"
-              onClick={() => setShowSleepPicker((v) => !v)}
-              aria-label="Sleep timer"
-              className={cn(
-                "w-10 h-10 rounded-full mp-card flex items-center justify-center",
-                sleepActive ? "text-accent" : "text-ink"
-              )}
+              onClick={() => setShowTrackMenu(true)}
+              aria-label="Track options"
+              className="w-10 h-10 rounded-full mp-card flex items-center justify-center text-ink"
             >
-              <Clock className="w-4 h-4" />
+              <MoreVertical className="w-4 h-4" />
             </button>
           </header>
 
@@ -517,50 +517,44 @@ export function NowPlayingModal() {
 
             <button
               type="button"
-              onClick={cycleRepeat}
-              aria-label={`Repeat mode ${player.repeat}`}
+              onClick={() => setShowSleepPicker((v) => !v)}
+              aria-label="Sleep timer"
               className={cn(
                 "p-2",
-                player.repeat !== "off"
-                  ? "text-accent"
-                  : "text-inkMuted hover:text-ink"
+                sleepActive ? "text-accent" : "text-inkMuted hover:text-ink"
               )}
             >
-              {player.repeat === "one" ? (
-                <Repeat1 className="w-5 h-5" />
-              ) : (
-                <Repeat className="w-5 h-5" />
-              )}
+              <Clock className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Bottom panel switcher: Art / Queue / Share */}
-          <div className="relative z-10 mt-3 flex items-center justify-center gap-3">
+          {/* Bottom Spotify-style utility bar: Repeat / Share / Queue */}
+          <div className="relative z-10 mt-3 flex items-center justify-between px-4">
             <button
               type="button"
-              onClick={() => setPanel("art")}
+              onClick={cycleRepeat}
+              aria-label={`Repeat mode ${player.repeat}`}
               className={cn(
-                "rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors",
-                panel === "art"
+                "rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors",
+                player.repeat !== "off"
                   ? "bg-accent text-accentInk"
-                  : "mp-card text-inkMuted"
+                  : "mp-card text-inkMuted hover:text-ink"
               )}
             >
-              Artwork
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanel(panel === "queue" ? "art" : "queue")}
-              className={cn(
-                "rounded-full px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors",
-                panel === "queue"
-                  ? "bg-accent text-accentInk"
-                  : "mp-card text-inkMuted"
+              {player.repeat === "one" ? (
+                <Repeat1 className="w-3.5 h-3.5" />
+              ) : (
+                <Repeat className="w-3.5 h-3.5" />
               )}
-            >
-              <ListMusic className="w-3.5 h-3.5" />
-              Queue ({upcomingEntries.length})
+              <span>
+                {player.repeat === "one"
+                  ? "Repeat 1"
+                  : player.repeat === "all"
+                    ? "Repeat All"
+                    : "Repeat"}
+              </span>
             </button>
+
             <button
               type="button"
               onClick={() => {
@@ -579,9 +573,28 @@ export function NowPlayingModal() {
               className="rounded-full mp-card px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 text-inkMuted hover:text-ink transition-colors"
             >
               <Share2 className="w-3.5 h-3.5" />
-              Share
+              <span>Share</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPanel(panel === "queue" ? "art" : "queue")}
+              className={cn(
+                "rounded-full px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors",
+                panel === "queue"
+                  ? "bg-accent text-accentInk"
+                  : "mp-card text-inkMuted hover:text-ink"
+              )}
+            >
+              <ListMusic className="w-3.5 h-3.5" />
+              <span>Queue ({upcomingEntries.length})</span>
             </button>
           </div>
+
+          <TrackActionSheet
+            track={showTrackMenu ? track : null}
+            onClose={() => setShowTrackMenu(false)}
+          />
         </motion.div>
       )}
     </AnimatePresence>
