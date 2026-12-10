@@ -1,15 +1,22 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
+import { Share } from "@capacitor/share";
 import {
+  Disc3,
   Heart,
+  Info,
   ListEnd,
+  ListMusic,
   ListPlus,
   Plus,
+  Share2,
   SkipForward,
   Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { TrackCover } from "@/components/CoverArt";
+import { formatDuration, formatFileSize } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/usePlayerStore";
 import type { Track } from "@/types/player";
@@ -25,6 +32,7 @@ export function TrackActionSheet({
   customPlaylistId,
   onClose,
 }: TrackActionSheetProps) {
+  const navigate = useNavigate();
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
   const customPlaylists = usePlayerStore((s) => s.customPlaylists);
   const toggleLike = usePlayerStore((s) => s.toggleLike);
@@ -35,8 +43,10 @@ export function TrackActionSheet({
     (s) => s.removeTrackFromPlaylist
   );
   const createPlaylist = usePlayerStore((s) => s.createPlaylist);
+  const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen);
 
   const [pickingPlaylist, setPickingPlaylist] = useState(false);
+  const [showingInfo, setShowingInfo] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
 
   if (!track) return null;
@@ -45,8 +55,25 @@ export function TrackActionSheet({
 
   const handleClose = () => {
     setPickingPlaylist(false);
+    setShowingInfo(false);
     setNewPlaylistName("");
     onClose();
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        title: track.title,
+        text: `${track.title} — ${track.artist}`,
+        url: track.playbackUri.startsWith("file://")
+          ? track.playbackUri
+          : undefined,
+        dialogTitle: `Share ${track.title}`,
+      });
+    } catch {
+      toast.info(`${track.title} — ${track.artist}`);
+    }
+    handleClose();
   };
 
   return (
@@ -80,7 +107,47 @@ export function TrackActionSheet({
           </button>
         </div>
 
-        {pickingPlaylist ? (
+        {showingInfo ? (
+          <div className="flex flex-col gap-2.5 text-sm">
+            <div className="rounded-xl mp-card p-3 flex flex-col gap-1.5 text-xs">
+              <div className="flex justify-between gap-3">
+                <span className="text-inkMuted">Title</span>
+                <span className="text-ink font-semibold truncate">{track.title}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-inkMuted">Artist</span>
+                <span className="text-ink font-semibold truncate">{track.artist}</span>
+              </div>
+              {track.album && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-inkMuted">Album</span>
+                  <span className="text-ink font-semibold truncate">{track.album}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-3">
+                <span className="text-inkMuted">Duration</span>
+                <span className="text-ink font-mono">{formatDuration(track.duration)}</span>
+              </div>
+              {track.sizeBytes ? (
+                <div className="flex justify-between gap-3">
+                  <span className="text-inkMuted">File size</span>
+                  <span className="text-ink font-mono">{formatFileSize(track.sizeBytes)}</span>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-3">
+                <span className="text-inkMuted">File</span>
+                <span className="text-ink font-mono truncate">{track.filename}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowingInfo(false)}
+              className="rounded-xl mp-card py-2 text-xs font-semibold text-ink hover:bg-cardHover"
+            >
+              Back
+            </button>
+          </div>
+        ) : pickingPlaylist ? (
           <div className="flex flex-col gap-2.5">
             <p className="text-xs font-medium text-inkMuted">Add to Playlist</p>
             <form
@@ -187,11 +254,55 @@ export function TrackActionSheet({
 
             <button
               type="button"
+              onClick={() => void handleShare()}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
+            >
+              <Share2 className="w-4 h-4 text-inkMuted" />
+              <span>Share</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setPickingPlaylist(true)}
               className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
             >
               <ListPlus className="w-4 h-4 text-inkMuted" />
               <span>Add to playlist</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNowPlayingOpen(true, "queue");
+                handleClose();
+              }}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
+            >
+              <ListMusic className="w-4 h-4 text-inkMuted" />
+              <span>Go to Queue</span>
+            </button>
+
+            {track.playlistId && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigate(`/playlist/${track.playlistId}`);
+                  handleClose();
+                }}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
+              >
+                <Disc3 className="w-4 h-4 text-inkMuted" />
+                <span>Go to {track.playlistTitle ? track.playlistTitle : "album"}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowingInfo(true)}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
+            >
+              <Info className="w-4 h-4 text-inkMuted" />
+              <span>View song info</span>
             </button>
 
             {customPlaylistId && (

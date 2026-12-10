@@ -30,6 +30,7 @@ export interface PlayerStore {
   musicFetcherInstalled: boolean;
   permissionMissing: boolean;
   nowPlayingOpen: boolean;
+  nowPlayingTab: "art" | "queue";
 
   tracks: Track[];
   syncedPlaylists: Playlist[];
@@ -42,7 +43,7 @@ export interface PlayerStore {
   setUseCloudBackdrop: (enabled: boolean) => void;
   setIncludeAllDeviceAudio: (enabled: boolean) => void;
   setServerUrl: (url: string) => void;
-  setNowPlayingOpen: (open: boolean) => void;
+  setNowPlayingOpen: (open: boolean, tab?: "art" | "queue") => void;
 
   syncDownloads: (promptPermission?: boolean) => Promise<number>;
   addTracksFromFetcher: (
@@ -139,6 +140,7 @@ export const usePlayerStore = create<PlayerStore>()(
       musicFetcherInstalled: true,
       permissionMissing: false,
       nowPlayingOpen: false,
+      nowPlayingTab: "art",
 
       tracks: [],
       syncedPlaylists: [],
@@ -152,7 +154,11 @@ export const usePlayerStore = create<PlayerStore>()(
       setIncludeAllDeviceAudio: (includeAllDeviceAudio) =>
         set({ includeAllDeviceAudio }),
       setServerUrl: (serverUrl) => set({ serverUrl: serverUrl.trim() }),
-      setNowPlayingOpen: (nowPlayingOpen) => set({ nowPlayingOpen }),
+      setNowPlayingOpen: (nowPlayingOpen, tab) =>
+        set((state) => ({
+          nowPlayingOpen,
+          nowPlayingTab: tab ?? (nowPlayingOpen ? state.nowPlayingTab : "art"),
+        })),
 
       syncDownloads: async (promptPermission = false) => {
         set({ isSyncing: true });

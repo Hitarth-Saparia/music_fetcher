@@ -115,6 +115,19 @@ export function HomePage() {
   }, [customPlaylists, likedTrackIds, syncedPlaylists, tracks]);
 
   const quickGrid = allPlaylists.slice(0, 6);
+  const topArtists = useMemo(() => {
+    const map = new Map<string, Track[]>();
+    for (const t of tracks) {
+      const name = (t.artist || "Unknown").split(",")[0].trim();
+      if (!name || name === "Unknown" || name === "Spotify" || name === "YouTube") continue;
+      const list = map.get(name) ?? [];
+      list.push(t);
+      map.set(name, list);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 10);
+  }, [tracks]);
   const recentTracks = useMemo(
     () =>
       recentTrackIds
@@ -353,6 +366,47 @@ export function HomePage() {
                   </p>
                 </button>
               ))}
+            </div>
+          </section>
+        )}
+
+        {/* Top Artists circular shelf */}
+        {topArtists.length > 0 && filter === "all" && (
+          <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-ink">Your Artists</h2>
+              <button
+                type="button"
+                onClick={() => navigate("/library")}
+                className="text-xs font-semibold text-inkMuted hover:text-ink"
+              >
+                Show all
+              </button>
+            </div>
+            <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x">
+              {topArtists.map(([artistName, artistTracks]) => {
+                const thumb = artistTracks.find((t) => t.thumbnail)?.thumbnail ?? null;
+                return (
+                  <button
+                    key={artistName}
+                    type="button"
+                    onClick={() =>
+                      playPlaylist(artistTracks.map((t) => t.id))
+                    }
+                    className="w-24 shrink-0 snap-start flex flex-col items-center gap-1.5 text-center"
+                  >
+                    <TrackCover
+                      src={thumb}
+                      alt={artistName}
+                      className="w-24 h-24 rounded-full shadow"
+                      size="lg"
+                    />
+                    <p className="text-xs font-semibold text-ink truncate w-full">
+                      {artistName}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}

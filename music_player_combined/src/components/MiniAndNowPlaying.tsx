@@ -5,6 +5,7 @@ import {
   Reorder,
   useDragControls,
 } from "framer-motion";
+import { Share } from "@capacitor/share";
 import {
   ChevronDown,
   Clock,
@@ -15,12 +16,14 @@ import {
   Play,
   Repeat,
   Repeat1,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
   Trash2,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
 import { formatDuration } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -199,6 +202,7 @@ export function MiniPlayer() {
 
 export function NowPlayingModal() {
   const nowPlayingOpen = usePlayerStore((s) => s.nowPlayingOpen);
+  const nowPlayingTab = usePlayerStore((s) => s.nowPlayingTab);
   const setNowPlayingOpen = usePlayerStore((s) => s.setNowPlayingOpen);
   const tracks = usePlayerStore((s) => s.tracks);
   const player = usePlayerStore((s) => s.player);
@@ -216,9 +220,15 @@ export function NowPlayingModal() {
   const clearUpcomingQueue = usePlayerStore((s) => s.clearUpcomingQueue);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
-  const [panel, setPanel] = useState<"art" | "queue">("art");
+  const [panel, setPanel] = useState<"art" | "queue">(nowPlayingTab);
   const [showSleepPicker, setShowSleepPicker] = useState(false);
   const [dragSec, setDragSec] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (nowPlayingOpen) {
+      setPanel(nowPlayingTab);
+    }
+  }, [nowPlayingOpen, nowPlayingTab]);
 
   useEffect(() => {
     setDragSec(null);
@@ -524,7 +534,7 @@ export function NowPlayingModal() {
             </button>
           </div>
 
-          {/* Bottom panel switcher: Art / Queue */}
+          {/* Bottom panel switcher: Art / Queue / Share */}
           <div className="relative z-10 mt-3 flex items-center justify-center gap-3">
             <button
               type="button"
@@ -550,6 +560,26 @@ export function NowPlayingModal() {
             >
               <ListMusic className="w-3.5 h-3.5" />
               Queue ({upcomingEntries.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void Share.share({
+                  title: track.title,
+                  text: `${track.title} — ${track.artist}`,
+                  url: track.playbackUri.startsWith("file://")
+                    ? track.playbackUri
+                    : undefined,
+                  dialogTitle: `Share ${track.title}`,
+                }).catch(() => {
+                  toast.info(`${track.title} — ${track.artist}`);
+                });
+              }}
+              aria-label="Share track"
+              className="rounded-full mp-card px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 text-inkMuted hover:text-ink transition-colors"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share
             </button>
           </div>
         </motion.div>
