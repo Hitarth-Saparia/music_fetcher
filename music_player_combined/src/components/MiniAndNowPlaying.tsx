@@ -25,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { EqualizerBars, TrackCover } from "@/components/CoverArt";
+import { TrackCover } from "@/components/CoverArt";
 import { TrackActionSheet } from "@/components/TrackActionSheet";
 import { formatDuration } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -333,87 +333,173 @@ export function NowPlayingModal() {
             </div>
           )}
 
-          {/* Main stage: Cover OR Lyrics OR Queue */}
+          {/* Main stage: Cover */}
           <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center">
-            {panel === "art" && (
-              <div className="flex items-center justify-center my-auto">
-                <TrackCover
-                  src={track.thumbnail}
-                  alt={track.title}
-                  className="w-full max-w-[300px] aspect-square rounded-2xl shadow-2xl"
-                  size="xl"
-                />
-              </div>
-            )}
+            <div className="flex items-center justify-center my-auto">
+              <TrackCover
+                src={track.thumbnail}
+                alt={track.title}
+                className="w-full max-w-[300px] aspect-square rounded-2xl shadow-2xl"
+                size="xl"
+              />
+            </div>
+          </div>
 
+          {/* Spotify-style Queue Bottom Sheet */}
+          <AnimatePresence>
             {panel === "queue" && (
-              <div className="h-full rounded-2xl mp-card p-3 overflow-y-auto flex flex-col gap-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-inkMuted px-2 py-1">
-                    Now Playing
-                  </p>
-                  <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-accent/15">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-30 bg-black/45 backdrop-blur-xs flex flex-col justify-end"
+                onClick={() => setPanel("art")}
+              >
+                <motion.div
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={{ y: "100%" }}
+                  transition={{ type: "spring", damping: 30, stiffness: 320 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-h-[82dvh] rounded-t-3xl mp-elevated px-4 pt-3 pb-5 safe-bottom flex flex-col gap-3 shadow-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setPanel("art")}
+                    aria-label="Close queue"
+                    className="w-10 h-1.5 rounded-full bg-inkMuted/40 mx-auto shrink-0"
+                  />
+
+                  <div className="flex items-center justify-between px-1">
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-extrabold text-ink">Queue</h3>
+                      <p className="text-xs text-inkMuted truncate">
+                        Playing{" "}
+                        <span className="font-semibold text-ink">
+                          {track.playlistTitle || track.album || "All Downloads"}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPanel("art")}
+                      aria-label="Dismiss queue"
+                      className="w-8 h-8 rounded-full mp-card flex items-center justify-center text-inkMuted hover:text-ink"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Now Playing row with Play/Pause circle like Spotify */}
+                  <div className="flex items-center gap-3 px-2 py-2 rounded-xl mp-card">
                     <TrackCover
                       src={track.thumbnail}
                       alt={track.title}
-                      className="w-10 h-10 rounded-md shrink-0"
+                      className="w-11 h-11 rounded-md shrink-0"
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold truncate text-accent">
+                      <p className="text-sm font-bold truncate text-accent">
                         {track.title}
                       </p>
                       <p className="text-xs text-inkMuted truncate">
                         {track.artist}
                       </p>
                     </div>
-                    {player.isPlaying && <EqualizerBars />}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between px-2 pt-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-inkMuted">
-                    Next in Queue ({upcomingEntries.length})
-                  </p>
-                  {upcomingEntries.length > 0 && (
                     <button
                       type="button"
-                      onClick={clearUpcomingQueue}
-                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-inkMuted hover:text-ink hover:bg-cardHover"
+                      onClick={togglePlayPause}
+                      aria-label={player.isPlaying ? "Pause" : "Play"}
+                      className="w-9 h-9 rounded-full bg-ink text-canvas flex items-center justify-center shrink-0 active:scale-95 transition-transform"
                     >
-                      <Trash2 className="w-3 h-3" />
-                      Clear queue
+                      {player.isPlaying ? (
+                        <Pause className="w-4 h-4 fill-current" />
+                      ) : (
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      )}
                     </button>
-                  )}
-                </div>
+                  </div>
 
-                {upcomingEntries.length === 0 ? (
-                  <p className="text-xs text-inkMuted px-2 py-4 text-center">
-                    No upcoming songs. Tap ⋮ on any song to Add to Queue or
-                    Play Next.
-                  </p>
-                ) : (
-                  <Reorder.Group
-                    axis="y"
-                    values={upcomingEntries}
-                    onReorder={(reordered) =>
-                      setUpcomingQueue(reordered.map((item) => item.trackId))
-                    }
-                    className="flex flex-col gap-0.5"
-                  >
-                    {upcomingEntries.map((entry) => (
-                      <QueueReorderRow
-                        key={entry.uid}
-                        entry={entry}
-                        onPlay={() => playAtQueueIndex(entry.queueIndex)}
-                        onRemove={() => removeFromQueue(entry.queueIndex)}
-                      />
-                    ))}
-                  </Reorder.Group>
-                )}
-              </div>
+                  <div className="flex items-center justify-between px-1">
+                    <p className="text-xs font-semibold text-inkMuted">
+                      {player.shuffle ? "Shuffling from:" : "Next in queue"} (
+                      {upcomingEntries.length})
+                    </p>
+                    {upcomingEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearUpcomingQueue}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-inkMuted hover:text-ink hover:bg-cardHover"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
+                    {upcomingEntries.length === 0 ? (
+                      <p className="text-xs text-inkMuted px-2 py-6 text-center">
+                        No upcoming songs. Swipe right on any song to add it to
+                        your queue.
+                      </p>
+                    ) : (
+                      <Reorder.Group
+                        axis="y"
+                        values={upcomingEntries}
+                        onReorder={(reordered) =>
+                          setUpcomingQueue(reordered.map((item) => item.trackId))
+                        }
+                        className="flex flex-col gap-0.5"
+                      >
+                        {upcomingEntries.map((entry) => (
+                          <QueueReorderRow
+                            key={entry.uid}
+                            entry={entry}
+                            onPlay={() => playAtQueueIndex(entry.queueIndex)}
+                            onRemove={() => removeFromQueue(entry.queueIndex)}
+                          />
+                        ))}
+                      </Reorder.Group>
+                    )}
+                  </div>
+
+                  {/* Bottom Shuffle + Timer action buttons (Spotify Queue style) */}
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={toggleShuffle}
+                      className={cn(
+                        "rounded-xl py-2.5 px-3 flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors",
+                        player.shuffle
+                          ? "bg-accent text-accentInk"
+                          : "mp-card text-ink hover:bg-cardHover"
+                      )}
+                    >
+                      <Shuffle className="w-4 h-4" />
+                      <span>Shuffle</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPanel("art");
+                        setShowSleepPicker(true);
+                      }}
+                      className={cn(
+                        "rounded-xl py-2.5 px-3 flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors",
+                        sleepActive
+                          ? "bg-accent text-accentInk"
+                          : "mp-card text-ink hover:bg-cardHover"
+                      )}
+                    >
+                      <Clock className="w-4 h-4" />
+                      <span>Timer</span>
+                    </button>
+                  </div>
+                </motion.div>
+              </motion.div>
             )}
-          </div>
+          </AnimatePresence>
 
           {/* Track info + Like */}
           <div className="relative z-10 mt-3 flex items-center justify-between gap-3">
