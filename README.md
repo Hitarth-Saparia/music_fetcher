@@ -8,6 +8,20 @@ Workspace organized into **3 standalone app folders**:
 
 ---
 
+## Download Android APKs
+
+Direct downloads from the [latest GitHub Release](https://github.com/Hitarth-Saparia/music_fetcher/releases/latest):
+
+| App | Recommended APK (`arm64-v8a` / Universal) |
+| :--- | :--- |
+| **Combined App (`music_player_combined`)** — Downloader + Player | [Download `music-player-combined-arm64-v8a.apk`](https://github.com/Hitarth-Saparia/music_fetcher/releases/latest/download/music-player-combined-arm64-v8a.apk) |
+| **Downloader Only (`music_fetcher`)** | [Download `music-fetcher-arm64-v8a.apk`](https://github.com/Hitarth-Saparia/music_fetcher/releases/latest/download/music-fetcher-arm64-v8a.apk) |
+| **Offline Player Only (`music_player`)** | [Download `music-player.apk`](https://github.com/Hitarth-Saparia/music_fetcher/releases/latest/download/music-player.apk) |
+
+> Browse all versions and `armeabi-v7a` / `universal` APKs on the [Releases page](https://github.com/Hitarth-Saparia/music_fetcher/releases).
+
+---
+
 ## Repository Structure
 
 ```text
