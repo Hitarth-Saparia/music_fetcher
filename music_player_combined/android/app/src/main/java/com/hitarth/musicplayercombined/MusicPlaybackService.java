@@ -12,6 +12,9 @@ import android.graphics.BitmapFactory;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.media.MediaMetadata;
 import android.media.MediaMetadataRetriever;
 import android.media.MediaPlayer;
@@ -528,12 +531,12 @@ public class MusicPlaybackService extends Service {
             }
         }
 
-        // 3) Optional HTTP cover fallback when online
-        if (bmp == null && thumbnailUrl != null && thumbnailUrl.startsWith("http")) {
+        // 3) Optional HTTP cover fallback when online (skip immediately when offline)
+        if (bmp == null && thumbnailUrl != null && thumbnailUrl.startsWith("http") && isNetworkOnline()) {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(thumbnailUrl).openConnection();
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(4000);
+                conn.setConnectTimeout(2500);
+                conn.setReadTimeout(2500);
                 try (InputStream in = conn.getInputStream()) {
                     bmp = BitmapFactory.decodeStream(in);
                 }
@@ -547,6 +550,19 @@ public class MusicPlaybackService extends Service {
                 boolean playing = mediaPlayer != null && isPrepared && mediaPlayer.isPlaying();
                 updateSessionAndNotification(playing);
             });
+        }
+    }
+
+    private boolean isNetworkOnline() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network net = cm.getActiveNetwork();
+            if (net == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) {
+            return false;
         }
     }
 

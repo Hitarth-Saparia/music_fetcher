@@ -101,14 +101,6 @@ public class MusicFetcherPlugin extends Plugin {
             sAppContext = getContext().getApplicationContext();
         }
         activePlugin = this;
-        // Pre-warm Python, yt-dlp, FFmpeg, and keep extractor fresh asynchronously at startup
-        executor.execute(() -> {
-            try {
-                ensureInitialized();
-                ensureYtDlpUpdatedOnce();
-            } catch (Throwable ignored) {
-            }
-        });
     }
 
     @Override
@@ -687,90 +679,6 @@ public class MusicFetcherPlugin extends Plugin {
         return "";
     }
 
-    private static class LyricsResult {
-        final String plainLyrics;
-        final String syncedLyrics;
-
-        LyricsResult(String plainLyrics, String syncedLyrics) {
-            this.plainLyrics = plainLyrics;
-            this.syncedLyrics = syncedLyrics;
-        }
-
-        String preferredReadable() {
-            if (plainLyrics != null && !plainLyrics.trim().isEmpty()) return plainLyrics.trim();
-            if (syncedLyrics != null && !syncedLyrics.trim().isEmpty()) {
-                return syncedLyrics.replaceAll("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*", "").trim();
-            }
-            return null;
-        }
-
-        String preferredLrc() {
-            if (syncedLyrics != null && !syncedLyrics.trim().isEmpty()) return syncedLyrics.trim();
-            if (plainLyrics != null && !plainLyrics.trim().isEmpty()) return plainLyrics.trim();
-            return null;
-        }
-    }
-
-    private LyricsResult fetchSpotifyLyrics(String title, String artist, int durationSec) {
-        if (title == null || title.trim().isEmpty()) return null;
-        String primaryArtist = artist == null ? "" : artist.split(",")[0].trim();
-        if ("Spotify".equalsIgnoreCase(primaryArtist) || "Unknown".equalsIgnoreCase(primaryArtist)) {
-            primaryArtist = "";
-        }
-
-        try {
-            if (!primaryArtist.isEmpty()) {
-                StringBuilder urlSb = new StringBuilder("https://lrclib.net/api/get?track_name=")
-                        .append(URLEncoder.encode(title.trim(), "UTF-8"))
-                        .append("&artist_name=")
-                        .append(URLEncoder.encode(primaryArtist, "UTF-8"));
-                if (durationSec > 0) {
-                    urlSb.append("&duration=").append(durationSec);
-                }
-                try {
-                    JSONObject obj = new JSONObject(httpGetString(urlSb.toString()));
-                    LyricsResult res = parseLrclibObject(obj);
-                    if (res != null) return res;
-                } catch (Exception ignored) {
-                    if (durationSec > 0) {
-                        try {
-                            String noDurUrl = "https://lrclib.net/api/get?track_name="
-                                    + URLEncoder.encode(title.trim(), "UTF-8")
-                                    + "&artist_name="
-                                    + URLEncoder.encode(primaryArtist, "UTF-8");
-                            JSONObject obj = new JSONObject(httpGetString(noDurUrl));
-                            LyricsResult res = parseLrclibObject(obj);
-                            if (res != null) return res;
-                        } catch (Exception ignored2) {
-                        }
-                    }
-                }
-            }
-
-            String query = primaryArtist.isEmpty() ? title.trim() : (primaryArtist + " " + title.trim());
-            String searchJson = httpGetString(
-                    "https://lrclib.net/api/search?q=" + URLEncoder.encode(query, "UTF-8")
-            );
-            JSONArray arr = new JSONArray(searchJson);
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject candidate = arr.optJSONObject(i);
-                if (candidate == null) continue;
-                LyricsResult res = parseLrclibObject(candidate);
-                if (res != null) return res;
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "Spotify lyrics lookup skipped for " + title + ": " + e.getMessage());
-        }
-        return null;
-    }
-
-    private static LyricsResult parseLrclibObject(JSONObject obj) {
-        String plain = obj.isNull("plainLyrics") ? "" : obj.optString("plainLyrics", "").trim();
-        String synced = obj.isNull("syncedLyrics") ? "" : obj.optString("syncedLyrics", "").trim();
-        if (plain.isEmpty() && synced.isEmpty()) return null;
-        return new LyricsResult(plain.isEmpty() ? null : plain, synced.isEmpty() ? null : synced);
-    }
-
     static String sanitizeFileName(String raw, String fallback) {
         String source = (raw == null || raw.trim().isEmpty()) ? fallback : raw.trim();
         String cleaned = source
@@ -847,26 +755,7 @@ public class MusicFetcherPlugin extends Plugin {
         out.write(textBytes);
     }
 
-    private static void writeUsltId3Frame(ByteArrayOutputStream out, String lyrics, int majorVersion) throws Exception {
-        if (lyrics == null || lyrics.trim().isEmpty()) return;
-        byte[] lyricBytes = lyrics.trim().getBytes(StandardCharsets.UTF_16LE);
-        // encoding(1) + lang(3) + empty descriptor BOM+null(4) + BOM(2) + lyricsBytes
-        int payloadLen = 1 + 3 + 4 + 2 + lyricBytes.length;
-        writeFrameHeader(out, "USLT", payloadLen, majorVersion);
-        out.write(0x01);
-        out.write('e');
-        out.write('n');
-        out.write('g');
-        out.write(0xFF);
-        out.write(0xFE);
-        out.write(0x00);
-        out.write(0x00);
-        out.write(0xFF);
-        out.write(0xFE);
-        out.write(lyricBytes);
-    }
-
-    private void writeMp3Id3Tags(File mp3File, String title, String artist, String album, String lyrics) {
+    private void writeMp3Id3Tags(File mp3File, String title, String artist, String album) {
         try {
             long fileLen = mp3File.length();
             if (fileLen <= 0 || fileLen > 50L * 1024L * 1024L) {
@@ -907,7 +796,6 @@ public class MusicFetcherPlugin extends Plugin {
                         if (fSize <= 0 || pos + 10 + fSize > tagEnd) break;
                         boolean replace = "TIT2".equals(frameId)
                                 || "TPE1".equals(frameId)
-                                || "USLT".equals(frameId)
                                 || (album != null && !album.isEmpty() && "TALB".equals(frameId));
                         if (!replace) {
                             keptFrames.write(raw, pos, 10 + fSize);
@@ -923,9 +811,6 @@ public class MusicFetcherPlugin extends Plugin {
             writeTextId3Frame(tagBody, "TPE1", artist, outMajor);
             if (album != null && !album.trim().isEmpty()) {
                 writeTextId3Frame(tagBody, "TALB", album, outMajor);
-            }
-            if (lyrics != null && !lyrics.trim().isEmpty()) {
-                writeUsltId3Frame(tagBody, lyrics, outMajor);
             }
 
             byte[] bodyBytes = tagBody.toByteArray();
@@ -982,7 +867,6 @@ public class MusicFetcherPlugin extends Plugin {
         String collectionType = call.getString("collectionType", null);
         String collectionThumbnail = call.getString("collectionThumbnail", null);
         String jobId = call.getString("jobId", "server");
-        String lyrics = call.getString("lyrics", null);
         String thumbnail = call.getString("thumbnail", null);
         if (localUri == null || localUri.trim().isEmpty()) {
             call.reject("Missing localUri");
@@ -1041,8 +925,7 @@ public class MusicFetcherPlugin extends Plugin {
                                 artist,
                                 collectionTitle,
                                 duration,
-                                thumbnail,
-                                lyrics
+                                thumbnail
                         );
                     }
                 }
@@ -1629,11 +1512,6 @@ public class MusicFetcherPlugin extends Plugin {
                                 targetQuery = normalizeAndValidateUrl(rawItemUrl);
                             }
 
-                            // Never fetch external lyrics for YouTube downloads.
-                            Future<LyricsResult> lyricsFuture = "spotify".equals(state.source)
-                                    ? executor.submit(() -> fetchSpotifyLyrics(item.title, item.artist, item.duration))
-                                    : null;
-
                             deleteRecursively(stageDir);
                             if (!stageDir.exists() && !stageDir.mkdirs()) {
                                 throw new RuntimeException("Could not create staging directory.");
@@ -1694,18 +1572,8 @@ public class MusicFetcherPlugin extends Plugin {
                                 int audioDuration = extractMp3DurationSeconds(f);
                                 int resolvedDuration = audioDuration > 0 ? audioDuration : item.duration;
 
-                                LyricsResult lyricsRes = null;
-                                if (lyricsFuture != null) {
-                                    try {
-                                        lyricsRes = lyricsFuture.get(1800, TimeUnit.MILLISECONDS);
-                                    } catch (Exception ignored) {
-                                        lyricsFuture.cancel(true);
-                                    }
-                                }
-
-                                String readableLyrics = lyricsRes != null ? lyricsRes.preferredReadable() : null;
                                 if (".mp3".equals(ext)) {
-                                    writeMp3Id3Tags(f, item.title, item.artist, item.album, readableLyrics);
+                                    writeMp3Id3Tags(f, item.title, item.artist, item.album);
                                 }
 
                                 File finalMp3;
@@ -1717,17 +1585,6 @@ public class MusicFetcherPlugin extends Plugin {
                                     }
                                 }
 
-                                String finalBase = stripAudioExtension(finalMp3.getName());
-                                String lrcContent = lyricsRes != null ? lyricsRes.preferredLrc() : null;
-                                String lrcFilename = null;
-                                if (lrcContent != null && !lrcContent.isEmpty()) {
-                                    File lrcFile = new File(musicRoot, finalBase + ".lrc");
-                                    try (FileOutputStream lrcOut = new FileOutputStream(lrcFile)) {
-                                        lrcOut.write(lrcContent.getBytes(StandardCharsets.UTF_8));
-                                    }
-                                    lrcFilename = lrcFile.getName();
-                                }
-
                                 JSObject fileObj = new JSObject();
                                 fileObj.put("filename", finalMp3.getName());
                                 fileObj.put("title", item.title);
@@ -1736,13 +1593,6 @@ public class MusicFetcherPlugin extends Plugin {
                                 fileObj.put("size_bytes", finalMp3.length());
                                 fileObj.put("thumbnail", item.thumbnail);
                                 fileObj.put("download_url", Uri.fromFile(finalMp3).toString());
-                                String storedLyrics = (lrcContent != null && !lrcContent.isEmpty()) ? lrcContent : readableLyrics;
-                                if (storedLyrics != null && !storedLyrics.isEmpty()) {
-                                    fileObj.put("lyrics", storedLyrics);
-                                }
-                                if (lrcFilename != null) {
-                                    fileObj.put("lyrics_filename", lrcFilename);
-                                }
                                 orderedResults.set(idx, fileObj);
                                 setTrackStatus(state, idx, "done");
                                 synchronized (state) {
@@ -1912,9 +1762,6 @@ public class MusicFetcherPlugin extends Plugin {
                 if (f.has("thumbnail") && f.get("thumbnail") != null && !JSONObject.NULL.equals(f.get("thumbnail"))) {
                     t.put("thumbnail", f.optString("thumbnail"));
                 }
-                if (f.has("lyrics") && f.get("lyrics") != null && !JSONObject.NULL.equals(f.get("lyrics"))) {
-                    t.put("lyrics", f.optString("lyrics"));
-                }
                 t.put("relativePath", musicRoot.getName() + "/" + filename);
                 tracksArr.put(t);
             }
@@ -1941,8 +1788,7 @@ public class MusicFetcherPlugin extends Plugin {
             String artist,
             String album,
             int duration,
-            String thumbnail,
-            String lyrics
+            String thumbnail
     ) {
         try {
             File outFile = new File(jobDir, "playlist.json");
@@ -1987,7 +1833,6 @@ public class MusicFetcherPlugin extends Plugin {
                 t.put("duration", duration);
                 t.put("sizeBytes", mp3File.length());
                 if (thumbnail != null && !thumbnail.isEmpty()) t.put("thumbnail", thumbnail);
-                if (lyrics != null && !lyrics.isEmpty()) t.put("lyrics", lyrics);
                 t.put("relativePath", jobDir.getName() + "/" + mp3File.getName());
                 tracksArr.put(t);
             }
@@ -2048,7 +1893,6 @@ public class MusicFetcherPlugin extends Plugin {
                 fObj.put("duration", t.optInt("duration", 0));
                 fObj.put("size_bytes", t.optLong("sizeBytes", mp3File.length()));
                 if (t.has("thumbnail")) fObj.put("thumbnail", t.optString("thumbnail"));
-                if (t.has("lyrics")) fObj.put("lyrics", t.optString("lyrics"));
                 fObj.put("download_url", Uri.fromFile(mp3File).toString());
                 filesArr.put(fObj);
             }
@@ -2103,19 +1947,6 @@ public class MusicFetcherPlugin extends Plugin {
                         }
                     }
 
-                    String lyrics = null;
-                    File lrcFile = new File(f.getParentFile(), fallbackTitle + ".lrc");
-                    if (lrcFile.isFile() && lrcFile.length() > 0 && lrcFile.length() < 262144) {
-                        try (FileInputStream in = new FileInputStream(lrcFile)) {
-                            byte[] buf = new byte[(int) lrcFile.length()];
-                            int r = in.read(buf);
-                            if (r > 0) {
-                                lyrics = new String(buf, 0, r, StandardCharsets.UTF_8).trim();
-                            }
-                        } catch (Exception ignored) {
-                        }
-                    }
-
                     JSObject obj = new JSObject();
                     obj.put("filename", f.getName());
                     obj.put("title", title);
@@ -2124,9 +1955,6 @@ public class MusicFetcherPlugin extends Plugin {
                     obj.put("size_bytes", f.length());
                     obj.put("download_url", Uri.fromFile(f).toString());
                     obj.put("added_at", f.lastModified());
-                    if (lyrics != null && !lyrics.isEmpty()) {
-                        obj.put("lyrics", lyrics);
-                    }
                     arr.put(obj);
                 }
 

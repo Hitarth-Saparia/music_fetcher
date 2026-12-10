@@ -28,7 +28,8 @@ export function HomePage() {
   const customPlaylists = usePlayerStore((s) => s.customPlaylists);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
   const recentTrackIds = usePlayerStore((s) => s.recentTrackIds);
-  const player = usePlayerStore((s) => s.player);
+  const currentTrackId = usePlayerStore((s) => s.player.currentTrackId);
+  const isPlaying = usePlayerStore((s) => s.player.isPlaying);
   const playSingleTrack = usePlayerStore((s) => s.playSingleTrack);
   const playPlaylist = usePlayerStore((s) => s.playPlaylist);
   const syncDownloads = usePlayerStore((s) => s.syncDownloads);
@@ -37,7 +38,6 @@ export function HomePage() {
   const [filter, setFilter] = useState<HomeFilter>("all");
   const [greeting, setGreeting] = useState(() => getTimeGreeting());
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
-  const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
 
   useEffect(() => {
     const syncGreeting = () => {
@@ -373,8 +373,8 @@ export function HomePage() {
                   <TrackRow
                     key={track.id}
                     track={track}
-                    isCurrent={player.currentTrackId === track.id}
-                    isPlaying={player.isPlaying}
+                    isCurrent={currentTrackId === track.id}
+                    isPlaying={isPlaying}
                     onPlay={() =>
                       playSingleTrack(
                         track.id,
@@ -394,41 +394,7 @@ export function HomePage() {
       <TrackActionSheet
         track={menuTrack}
         onClose={() => setMenuTrack(null)}
-        onOpenLyrics={(t) => setLyricsTrack(t)}
       />
-
-      {lyricsTrack && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setLyricsTrack(null)}
-        >
-          <div
-            className="w-full max-w-md max-h-[75dvh] rounded-2xl mp-elevated p-5 flex flex-col gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="font-bold text-ink truncate">
-                  {lyricsTrack.title}
-                </h3>
-                <p className="text-xs text-inkMuted truncate">
-                  {lyricsTrack.artist}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLyricsTrack(null)}
-                className="rounded-full mp-card px-3 py-1 text-xs font-semibold text-ink"
-              >
-                Close
-              </button>
-            </div>
-            <div className="overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-ink">
-              {lyricsTrack.lyrics}
-            </div>
-          </div>
-        </div>
-      )}
     </PlayerShell>
   );
 }

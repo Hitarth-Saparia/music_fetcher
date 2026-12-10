@@ -18,7 +18,8 @@ export function LibraryPage() {
   const syncedPlaylists = usePlayerStore((s) => s.syncedPlaylists);
   const customPlaylists = usePlayerStore((s) => s.customPlaylists);
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
-  const player = usePlayerStore((s) => s.player);
+  const currentTrackId = usePlayerStore((s) => s.player.currentTrackId);
+  const isPlaying = usePlayerStore((s) => s.player.isPlaying);
   const playSingleTrack = usePlayerStore((s) => s.playSingleTrack);
   const createPlaylist = usePlayerStore((s) => s.createPlaylist);
 
@@ -26,7 +27,6 @@ export function LibraryPage() {
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [menuTrack, setMenuTrack] = useState<Track | null>(null);
-  const [lyricsTrack, setLyricsTrack] = useState<Track | null>(null);
 
   const trackById = useMemo(
     () => new Map(tracks.map((t) => [t.id, t])),
@@ -203,8 +203,8 @@ export function LibraryPage() {
               <TrackRow
                 key={track.id}
                 track={track}
-                isCurrent={player.currentTrackId === track.id}
-                isPlaying={player.isPlaying}
+                isCurrent={currentTrackId === track.id}
+                isPlaying={isPlaying}
                 onPlay={() =>
                   playSingleTrack(
                     track.id,
@@ -221,36 +221,7 @@ export function LibraryPage() {
       <TrackActionSheet
         track={menuTrack}
         onClose={() => setMenuTrack(null)}
-        onOpenLyrics={(t) => setLyricsTrack(t)}
       />
-
-      {lyricsTrack && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setLyricsTrack(null)}
-        >
-          <div
-            className="w-full max-w-md max-h-[75dvh] rounded-2xl mp-elevated p-5 flex flex-col gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-ink truncate">
-                {lyricsTrack.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setLyricsTrack(null)}
-                className="rounded-full mp-card px-3 py-1 text-xs font-semibold text-ink"
-              >
-                Close
-              </button>
-            </div>
-            <div className="overflow-y-auto whitespace-pre-wrap text-sm text-ink">
-              {lyricsTrack.lyrics}
-            </div>
-          </div>
-        </div>
-      )}
     </PlayerShell>
   );
 }

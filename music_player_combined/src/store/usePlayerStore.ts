@@ -58,7 +58,6 @@ export interface PlayerStore {
       localUri?: string;
       source: "youtube" | "spotify";
       addedAt: number;
-      lyrics?: string | null;
       collectionTitle?: string | null;
       collectionType?: "album" | "playlist" | null;
       collectionThumbnail?: string | null;
@@ -132,7 +131,7 @@ export const usePlayerStore = create<PlayerStore>()(
   persist(
     (set, get) => ({
       theme: "dark",
-      useCloudBackdrop: true,
+      useCloudBackdrop: false,
       includeAllDeviceAudio: false,
       serverUrl: "",
       isSyncing: false,
@@ -179,7 +178,6 @@ export const usePlayerStore = create<PlayerStore>()(
               duration: t.duration || 0,
               sizeBytes: t.sizeBytes,
               thumbnail: resolveThumbUri(t.thumbnail),
-              lyrics: t.lyrics ?? null,
               playbackUri: t.playbackUri,
               source: t.source,
               playlistId: t.playlistId ?? null,
@@ -217,7 +215,6 @@ export const usePlayerStore = create<PlayerStore>()(
                     duration?: number;
                     sizeBytes?: number;
                     thumbnail?: string | null;
-                    lyrics?: string | null;
                     download_url: string;
                     playlistId?: string | null;
                     playlistTitle?: string | null;
@@ -232,7 +229,6 @@ export const usePlayerStore = create<PlayerStore>()(
                   duration: t.duration || 0,
                   sizeBytes: t.sizeBytes,
                   thumbnail: t.thumbnail ?? null,
-                  lyrics: t.lyrics ?? null,
                   playbackUri: t.download_url.startsWith("http")
                     ? t.download_url
                     : `${baseUrl}${t.download_url}`,
@@ -304,7 +300,6 @@ export const usePlayerStore = create<PlayerStore>()(
             duration: t.duration || 0,
             sizeBytes: t.sizeBytes,
             thumbnail: t.thumbnail,
-            lyrics: t.lyrics ?? null,
             playbackUri: playable,
             source: "music_fetcher",
             playlistId,

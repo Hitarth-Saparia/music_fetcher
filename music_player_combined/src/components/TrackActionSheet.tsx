@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  FileText,
   Heart,
   ListEnd,
   ListPlus,
@@ -19,14 +18,12 @@ interface TrackActionSheetProps {
   track: Track | null;
   customPlaylistId?: string | null;
   onClose: () => void;
-  onOpenLyrics: (track: Track) => void;
 }
 
 export function TrackActionSheet({
   track,
   customPlaylistId,
   onClose,
-  onOpenLyrics,
 }: TrackActionSheetProps) {
   const likedTrackIds = usePlayerStore((s) => s.likedTrackIds);
   const customPlaylists = usePlayerStore((s) => s.customPlaylists);
@@ -196,20 +193,6 @@ export function TrackActionSheet({
               <ListPlus className="w-4 h-4 text-inkMuted" />
               <span>Add to playlist</span>
             </button>
-
-            {track.lyrics && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenLyrics(track);
-                  handleClose();
-                }}
-                className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-cardHover text-sm text-ink"
-              >
-                <FileText className="w-4 h-4 text-inkMuted" />
-                <span>View lyrics</span>
-              </button>
-            )}
 
             {customPlaylistId && (
               <button

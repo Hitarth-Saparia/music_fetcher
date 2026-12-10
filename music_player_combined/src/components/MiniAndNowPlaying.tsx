@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AnimatePresence,
   motion,
@@ -8,7 +8,6 @@ import {
 import {
   ChevronDown,
   Clock,
-  FileText,
   GripVertical,
   Heart,
   ListMusic,
@@ -24,8 +23,6 @@ import {
 } from "lucide-react";
 import { EqualizerBars, TrackCover } from "@/components/CoverArt";
 import { formatDuration } from "@/lib/formatters";
-import { hapticLight } from "@/lib/haptics";
-import { findActiveLrcIndex, parseLrcLyrics } from "@/lib/lrc";
 import { cn } from "@/lib/utils";
 import { usePlayerStore } from "@/store/usePlayerStore";
 import type { Track } from "@/types/player";
@@ -219,10 +216,9 @@ export function NowPlayingModal() {
   const clearUpcomingQueue = usePlayerStore((s) => s.clearUpcomingQueue);
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
 
-  const [panel, setPanel] = useState<"art" | "lyrics" | "queue">("art");
+  const [panel, setPanel] = useState<"art" | "queue">("art");
   const [showSleepPicker, setShowSleepPicker] = useState(false);
   const [dragSec, setDragSec] = useState<number | null>(null);
-  const activeLyricRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setDragSec(null);
@@ -257,26 +253,6 @@ export function NowPlayingModal() {
   const sleepActive =
     player.sleepAtTrackEnd ||
     (player.sleepTimerEndAt !== null && player.sleepTimerEndAt > Date.now());
-
-  const parsedLyrics = useMemo(
-    () => parseLrcLyrics(track?.lyrics),
-    [track?.lyrics]
-  );
-  const activeLrcIndex = useMemo(
-    () =>
-      parsedLyrics.isSynced
-        ? findActiveLrcIndex(parsedLyrics.lines, shownPosition)
-        : -1,
-    [parsedLyrics, shownPosition]
-  );
-
-  useEffect(() => {
-    if (panel !== "lyrics" || activeLrcIndex < 0) return;
-    activeLyricRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
-  }, [panel, activeLrcIndex]);
 
   return (
     <AnimatePresence>
@@ -357,59 +333,6 @@ export function NowPlayingModal() {
                   className="w-full max-w-[300px] aspect-square rounded-2xl shadow-2xl"
                   size="xl"
                 />
-              </div>
-            )}
-
-            {panel === "lyrics" && (
-              <div className="h-full rounded-2xl mp-card p-4 overflow-y-auto">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-inkMuted">
-                    {parsedLyrics.isSynced ? "Synced Lyrics" : "Lyrics"}
-                  </p>
-                  {parsedLyrics.isSynced && (
-                    <span className="text-[11px] text-inkMuted">
-                      Tap a line to seek
-                    </span>
-                  )}
-                </div>
-                {parsedLyrics.isSynced ? (
-                  <div className="flex flex-col gap-3 py-4">
-                    {parsedLyrics.lines.map((line, idx) => {
-                      const isActive = idx === activeLrcIndex;
-                      const isPast = activeLrcIndex >= 0 && idx < activeLrcIndex;
-                      return (
-                        <button
-                          key={`${line.timeSec}-${idx}`}
-                          ref={isActive ? activeLyricRef : undefined}
-                          type="button"
-                          onClick={() => {
-                            void hapticLight();
-                            seekTo(line.timeSec);
-                          }}
-                          className={cn(
-                            "text-left text-lg leading-snug transition-all duration-200 rounded-lg px-1 py-0.5",
-                            isActive
-                              ? "text-ink font-bold scale-[1.02] origin-left"
-                              : isPast
-                                ? "text-inkMuted/60 font-medium hover:text-ink"
-                                : "text-inkMuted font-medium hover:text-ink"
-                          )}
-                        >
-                          {line.text}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : track.lyrics ? (
-                  <p className="whitespace-pre-wrap text-base leading-relaxed text-ink font-medium">
-                    {track.lyrics}
-                  </p>
-                ) : (
-                  <p className="text-sm text-inkMuted">
-                    No saved lyrics found for this track. Spotify tracks
-                    downloaded with music_fetcher include lyrics offline.
-                  </p>
-                )}
               </div>
             )}
 
@@ -601,7 +524,7 @@ export function NowPlayingModal() {
             </button>
           </div>
 
-          {/* Bottom panel switcher: Art / Lyrics / Queue */}
+          {/* Bottom panel switcher: Art / Queue */}
           <div className="relative z-10 mt-3 flex items-center justify-center gap-3">
             <button
               type="button"
@@ -614,19 +537,6 @@ export function NowPlayingModal() {
               )}
             >
               Artwork
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanel(panel === "lyrics" ? "art" : "lyrics")}
-              className={cn(
-                "rounded-full px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors",
-                panel === "lyrics"
-                  ? "bg-accent text-accentInk"
-                  : "mp-card text-inkMuted"
-              )}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              Lyrics
             </button>
             <button
               type="button"

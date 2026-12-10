@@ -11,7 +11,6 @@ export interface Track {
   duration: number;
   sizeBytes?: number;
   thumbnail: string | null;
-  lyrics?: string | null;
   playbackUri: string;
   source: TrackSource;
   playlistId?: string | null;
@@ -48,7 +47,6 @@ export interface SyncLibraryResult {
     duration: number;
     sizeBytes?: number;
     thumbnail?: string | null;
-    lyrics?: string | null;
     playbackUri: string;
     source: TrackSource;
     playlistId?: string | null;

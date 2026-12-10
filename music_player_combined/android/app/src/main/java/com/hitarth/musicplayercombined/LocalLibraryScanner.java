@@ -149,13 +149,6 @@ final class LocalLibraryScanner {
                 } else if (!collectionThumbnail.isEmpty()) {
                     trackObj.put("thumbnail", collectionThumbnail);
                 }
-                String lyrics = readSidecarLrc(mp3File);
-                if (lyrics == null || lyrics.isEmpty()) {
-                    lyrics = raw.optString("lyrics", "");
-                }
-                if (lyrics != null && !lyrics.isEmpty()) {
-                    trackObj.put("lyrics", lyrics);
-                }
                 trackObj.put("source", source);
                 trackObj.put("addedAt", mp3File.lastModified());
                 trackObj.put("contentUri", Uri.fromFile(mp3File).toString());
@@ -215,7 +208,6 @@ final class LocalLibraryScanner {
                 }
             }
 
-            String lyrics = readSidecarLrc(f);
             JSONObject obj = new JSONObject();
             obj.put("id", "mf-file-" + relPath.hashCode() + "-" + f.getName());
             obj.put("filename", f.getName());
@@ -224,30 +216,12 @@ final class LocalLibraryScanner {
             if (!album.isEmpty()) obj.put("album", album);
             obj.put("duration", duration);
             obj.put("sizeBytes", f.length());
-            if (lyrics != null && !lyrics.isEmpty()) obj.put("lyrics", lyrics);
             obj.put("addedAt", f.lastModified());
             obj.put("contentUri", Uri.fromFile(f).toString());
             return obj;
         } catch (Exception e) {
             return null;
         }
-    }
-
-    private static String readSidecarLrc(File audioFile) {
-        String base = audioFile.getName().replaceFirst("(?i)\\.(mp3|m4a|aac|ogg|opus|flac|wav)$", "");
-        File lrcFile = new File(audioFile.getParentFile(), base + ".lrc");
-        if (!lrcFile.isFile() || lrcFile.length() <= 0 || lrcFile.length() > 262144) {
-            return null;
-        }
-        try (FileInputStream in = new FileInputStream(lrcFile)) {
-            byte[] buf = new byte[(int) lrcFile.length()];
-            int r = in.read(buf);
-            if (r > 0) {
-                return new String(buf, 0, r, StandardCharsets.UTF_8).trim();
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
     }
 
     private static void collectMp3Files(File dir, List<File> out) {

@@ -192,7 +192,6 @@ export function useJobPolling(): void {
                   collectionType,
                   collectionThumbnail,
                   jobId: queueItem.jobId,
-                  lyrics: file.lyrics ?? null,
                   thumbnail: file.thumbnail || queueItem.thumbnail,
                 }).catch(() => undefined);
               }
@@ -213,7 +212,6 @@ export function useJobPolling(): void {
                 source: queueItem.source,
                 quality: queueItem.quality,
                 addedAt: Date.now(),
-                lyrics: file.lyrics ?? null,
                 collectionTitle,
                 collectionType,
                 collectionThumbnail,

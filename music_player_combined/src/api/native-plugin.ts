@@ -33,7 +33,6 @@ export interface MusicFetcherPluginInterface {
     collectionType?: string | null;
     collectionThumbnail?: string | null;
     jobId?: string;
-    lyrics?: string | null;
     thumbnail?: string | null;
   }): Promise<void>;
   listDownloadedTracks(): Promise<{
@@ -44,7 +43,6 @@ export interface MusicFetcherPluginInterface {
       duration: number;
       size_bytes: number;
       download_url: string;
-      lyrics?: string | null;
       added_at?: number;
     }>;
   }>;

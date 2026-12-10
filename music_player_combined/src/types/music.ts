@@ -44,8 +44,6 @@ export interface OutputFile {
   size_bytes?: number;
   thumbnail: string | null;
   download_url: string;
-  lyrics?: string | null;
-  lyrics_filename?: string | null;
 }
 
 export interface TrackDownloadProgress {
@@ -108,7 +106,6 @@ export interface LibraryTrack {
   source: LinkSource;
   quality: AudioQuality;
   addedAt: number;
-  lyrics?: string | null;
   collectionTitle?: string | null;
   collectionType?: "album" | "playlist" | null;
   collectionThumbnail?: string | null;
