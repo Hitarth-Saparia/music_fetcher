@@ -39,6 +39,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -677,6 +678,44 @@ public class MusicFetcherPlugin extends Plugin {
             if (v != null && !v.trim().isEmpty()) return v.trim();
         }
         return "";
+    }
+
+    private String cacheThumbnailLocally(String remoteUrl) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty()) return null;
+        if (remoteUrl.startsWith("file://")) return remoteUrl;
+        if (!remoteUrl.startsWith("http://") && !remoteUrl.startsWith("https://")) {
+            return remoteUrl;
+        }
+        Context ctx = getAppContext();
+        if (ctx == null) return remoteUrl;
+        try {
+            File coversDir = new File(ctx.getFilesDir(), "covers");
+            if (!coversDir.exists() && !coversDir.mkdirs()) return remoteUrl;
+            String key = Integer.toHexString(remoteUrl.hashCode()) + "_" + remoteUrl.length();
+            File outFile = new File(coversDir, key + ".jpg");
+            if (outFile.isFile() && outFile.length() > 0) {
+                return Uri.fromFile(outFile).toString();
+            }
+            HttpURLConnection conn = (HttpURLConnection) new URL(remoteUrl).openConnection();
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+            if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(outFile)) {
+                    byte[] buf = new byte[8192];
+                    int r;
+                    while ((r = in.read(buf)) != -1) {
+                        out.write(buf, 0, r);
+                    }
+                }
+                if (outFile.isFile() && outFile.length() > 0) {
+                    return Uri.fromFile(outFile).toString();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return remoteUrl;
     }
 
     static String sanitizeFileName(String raw, String fallback) {
@@ -1585,13 +1624,14 @@ public class MusicFetcherPlugin extends Plugin {
                                     }
                                 }
 
+                                String localThumb = cacheThumbnailLocally(item.thumbnail);
                                 JSObject fileObj = new JSObject();
                                 fileObj.put("filename", finalMp3.getName());
                                 fileObj.put("title", item.title);
                                 fileObj.put("artist", item.artist);
                                 fileObj.put("duration", resolvedDuration);
                                 fileObj.put("size_bytes", finalMp3.length());
-                                fileObj.put("thumbnail", item.thumbnail);
+                                fileObj.put("thumbnail", localThumb != null ? localThumb : item.thumbnail);
                                 fileObj.put("download_url", Uri.fromFile(finalMp3).toString());
                                 orderedResults.set(idx, fileObj);
                                 setTrackStatus(state, idx, "done");

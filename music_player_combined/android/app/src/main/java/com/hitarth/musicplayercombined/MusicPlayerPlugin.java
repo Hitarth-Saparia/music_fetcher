@@ -252,19 +252,17 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                         continue;
                     }
 
-                    // Always prefer embedded offline ID3 artwork cached locally first
+                    // Always prefer embedded offline artwork or permanently cached cover art first
                     String offlineCover = extractAndCacheCover(Uri.parse(contentUri), id);
                     String remoteThumb = raw.optString("thumbnail", "");
+                    if ((offlineCover == null || offlineCover.isEmpty()) && !remoteThumb.isEmpty()) {
+                        offlineCover = resolveOrCacheRemoteCover(remoteThumb);
+                    }
                     String resolvedThumb = (offlineCover != null && !offlineCover.isEmpty())
                             ? offlineCover
                             : (!remoteThumb.isEmpty() ? remoteThumb : null);
-                    if (offlineCover != null && !offlineCover.isEmpty()) {
-                        cachedCoverByTrackId.put(id, offlineCover);
-                    }
-
-                    String lyrics = raw.optString("lyrics", "");
-                    if (lyrics.isEmpty()) {
-                        lyrics = readEmbeddedUsltLyrics(Uri.parse(contentUri));
+                    if (resolvedThumb != null && resolvedThumb.startsWith("file://")) {
+                        cachedCoverByTrackId.put(id, resolvedThumb);
                     }
 
                     JSObject obj = new JSObject();
@@ -278,9 +276,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                     obj.put("duration", raw.optInt("duration", 0));
                     obj.put("sizeBytes", raw.optLong("sizeBytes", 0L));
                     obj.put("thumbnail", resolvedThumb);
-                    if (lyrics != null && !lyrics.isEmpty()) {
-                        obj.put("lyrics", lyrics);
-                    }
                     obj.put("playbackUri", contentUri);
                     obj.put("source", "music_fetcher");
                     if (!raw.optString("playlistId", "").isEmpty()) {
@@ -324,9 +319,11 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                         }
                     }
                     String plThumb = rawPl.optString("thumbnail", "");
-                    pl.put("thumbnail", firstOfflineCover != null
-                            ? firstOfflineCover
-                            : (!plThumb.isEmpty() ? plThumb : null));
+                    String resolvedPlThumb = firstOfflineCover;
+                    if (resolvedPlThumb == null && !plThumb.isEmpty()) {
+                        resolvedPlThumb = resolveOrCacheRemoteCover(plThumb);
+                    }
+                    pl.put("thumbnail", resolvedPlThumb != null ? resolvedPlThumb : (!plThumb.isEmpty() ? plThumb : null));
 
                     if (trackIds.length() > 0) {
                         pl.put("trackIds", trackIds);
@@ -416,7 +413,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                 );
                 String trackId = "ms-" + msId;
                 String thumb = extractAndCacheCover(contentUri, trackId);
-                String lyrics = readEmbeddedUsltLyrics(contentUri);
 
                 String playlistFolder = extractPlaylistSubfolder(relOrData);
                 String playlistId = playlistFolder != null ? "ms-pl-" + playlistFolder : null;
@@ -432,9 +428,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                 obj.put("duration", durMs > 0 ? Math.round(durMs / 1000f) : 0);
                 obj.put("sizeBytes", size);
                 obj.put("thumbnail", thumb);
-                if (lyrics != null && !lyrics.isEmpty()) {
-                    obj.put("lyrics", lyrics);
-                }
                 obj.put("playbackUri", contentUri.toString());
                 obj.put("source", fromFetcherFolder ? "music_fetcher" : "mediastore");
                 if (playlistId != null) {
@@ -563,12 +556,58 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
         return candidate;
     }
 
-    private String extractAndCacheCover(Uri audioUri, String trackId) {
-        File cacheDir = new File(getContext().getCacheDir(), "covers");
-        if (!cacheDir.exists() && !cacheDir.mkdirs()) return null;
-        File outFile = new File(cacheDir, Math.abs(trackId.hashCode()) + ".jpg");
+    private final Set<String> pendingRemoteCovers = java.util.Collections.synchronizedSet(new HashSet<>());
+
+    private String resolveOrCacheRemoteCover(String remoteUrl) {
+        if (remoteUrl == null || remoteUrl.trim().isEmpty()) return null;
+        if (remoteUrl.startsWith("file://")) return remoteUrl;
+        if (!remoteUrl.startsWith("http://") && !remoteUrl.startsWith("https://")) {
+            return remoteUrl;
+        }
+        File coversDir = new File(getContext().getFilesDir(), "covers");
+        if (!coversDir.exists() && !coversDir.mkdirs()) return remoteUrl;
+        String key = Integer.toHexString(remoteUrl.hashCode()) + "_" + remoteUrl.length();
+        File outFile = new File(coversDir, key + ".jpg");
         if (outFile.isFile() && outFile.length() > 0) {
             return Uri.fromFile(outFile).toString();
+        }
+        if (pendingRemoteCovers.add(key)) {
+            executor.execute(() -> {
+                try {
+                    java.net.HttpURLConnection conn =
+                            (java.net.HttpURLConnection) new java.net.URL(remoteUrl).openConnection();
+                    conn.setConnectTimeout(3000);
+                    conn.setReadTimeout(3000);
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0");
+                    if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+                        try (InputStream in = conn.getInputStream();
+                             FileOutputStream out = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[8192];
+                            int r;
+                            while ((r = in.read(buf)) != -1) {
+                                out.write(buf, 0, r);
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    pendingRemoteCovers.remove(key);
+                }
+            });
+        }
+        return remoteUrl;
+    }
+
+    private String extractAndCacheCover(Uri audioUri, String trackId) {
+        File coversDir = new File(getContext().getFilesDir(), "covers");
+        if (!coversDir.exists() && !coversDir.mkdirs()) return null;
+        File outFile = new File(coversDir, Math.abs(trackId.hashCode()) + ".jpg");
+        if (outFile.isFile() && outFile.length() > 0) {
+            return Uri.fromFile(outFile).toString();
+        }
+        File legacyFile = new File(new File(getContext().getCacheDir(), "covers"), Math.abs(trackId.hashCode()) + ".jpg");
+        if (legacyFile.isFile() && legacyFile.length() > 0) {
+            return Uri.fromFile(legacyFile).toString();
         }
         MediaMetadataRetriever mmr = new MediaMetadataRetriever();
         try {
@@ -586,68 +625,6 @@ public class MusicPlayerPlugin extends Plugin implements MusicPlaybackService.Ca
                 mmr.release();
             } catch (Exception ignored) {
             }
-        }
-        return null;
-    }
-
-    private String readEmbeddedUsltLyrics(Uri audioUri) {
-        try (InputStream in = getContext().getContentResolver().openInputStream(audioUri)) {
-            if (in == null) return null;
-            byte[] header = new byte[10];
-            if (in.read(header) < 10) return null;
-            if (header[0] != 'I' || header[1] != 'D' || header[2] != '3') return null;
-            int version = header[3] & 0xFF;
-            if (version < 3) return null;
-
-            int tagSize = ((header[6] & 0x7F) << 21)
-                    | ((header[7] & 0x7F) << 14)
-                    | ((header[8] & 0x7F) << 7)
-                    | (header[9] & 0x7F);
-            int cap = Math.min(tagSize, 524288);
-            byte[] body = new byte[cap];
-            int totalRead = 0;
-            while (totalRead < cap) {
-                int r = in.read(body, totalRead, cap - totalRead);
-                if (r <= 0) break;
-                totalRead += r;
-            }
-            int pos = 0;
-            while (pos + 10 <= totalRead) {
-                String frameId = new String(body, pos, 4, StandardCharsets.US_ASCII);
-                if (frameId.charAt(0) == 0) break;
-                int fSize = version >= 4
-                        ? (((body[pos + 4] & 0x7F) << 21) | ((body[pos + 5] & 0x7F) << 14)
-                        | ((body[pos + 6] & 0x7F) << 7) | (body[pos + 7] & 0x7F))
-                        : (((body[pos + 4] & 0xFF) << 24) | ((body[pos + 5] & 0xFF) << 16)
-                        | ((body[pos + 6] & 0xFF) << 8) | (body[pos + 7] & 0xFF));
-                pos += 10;
-                if (fSize <= 0 || pos + fSize > totalRead) break;
-                if ("USLT".equals(frameId) && fSize > 4) {
-                    int enc = body[pos] & 0xFF;
-                    int idx = pos + 4;
-                    if (enc == 0 || enc == 3) {
-                        while (idx < pos + fSize && body[idx] != 0) idx++;
-                        idx++;
-                        if (idx < pos + fSize) {
-                            return new String(
-                                    body, idx, pos + fSize - idx,
-                                    enc == 3 ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1
-                            ).trim();
-                        }
-                    } else if (enc == 1 || enc == 2) {
-                        while (idx + 1 < pos + fSize && !(body[idx] == 0 && body[idx + 1] == 0)) idx += 2;
-                        idx += 2;
-                        if (idx < pos + fSize) {
-                            return new String(
-                                    body, idx, pos + fSize - idx,
-                                    enc == 1 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_16BE
-                            ).trim();
-                        }
-                    }
-                }
-                pos += fSize;
-            }
-        } catch (Exception ignored) {
         }
         return null;
     }
